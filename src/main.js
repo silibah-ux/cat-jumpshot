@@ -34,8 +34,8 @@ function stepCut(cut, ts) {
 }
 
 function activeCtx() {
-  if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, cfg: play.cfg };
-  return { cut: demo, ch: 1, cfg: null };
+  if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, s: play.mode === 'stage' ? play.s : play.cfg.look, cfg: play.cfg };
+  return { cut: demo, ch: 1, s: 1, cfg: null };
 }
 
 function frame(ts) {
@@ -47,8 +47,8 @@ function frame(ts) {
   else if (!play || screenName === 'title' || screenName === 'chap' || screenName === 'cats' || screenName === 'album') stepCut(demo, ts);
 
   const tDraw = a.cut && a.cut.shot ? a.cut.shot.ts : (screenName === 'pause' ? play.pauseTs : ts);
-  ctx.drawImage(BG[a.ch], 0, 0);
-  drawDyn(ctx, a.ch, tDraw);
+  ctx.drawImage(BG[a.ch][a.s], 0, 0);
+  drawDyn(ctx, a.ch, a.s, tDraw);
   const pal = CATS[save.cat] || CATS.cheese;
   const [pose, x, y] = a.cut.shot ? shotPose(a.cut.shot) : livePose(a.cut, tDraw);
   drawCat(ctx, x, y, pose, pal, tDraw);

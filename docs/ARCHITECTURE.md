@@ -15,7 +15,7 @@ cat-jumpshot/
 │  ├─ storage.js     (20줄)   localStorage: 진행/설정, 앨범
 │  ├─ cats.js        (94줄)   고양이 팔레트 4종 + 사각형 조합으로 그리는 도트
 │  ├─ progress.js    (11줄)   별 → 해금 판정 함수들
-│  ├─ backgrounds.js (80줄)   챕터 배경 4장을 시작 시 오프스크린 캔버스에 미리 그림
+│  ├─ backgrounds.js         배경 20장(챕터 4 × 스테이지 5)을 시작 시 오프스크린 캔버스에 미리 그림
 │  ├─ timeline.js    (53줄)   한 컷의 구간 생성 + 시각 t의 고양이 자세 계산
 │  ├─ effects.js     (76줄)   참새/빨래/가로등, 밤 조명, 뷰파인더, 사진 캡처
 │  ├─ audio.js       (33줄)   Web Audio 합성 효과음
@@ -42,7 +42,7 @@ storage ─┬─ progress ◄─ cats                        │
 
 - `main.js`만 DOM 이벤트와 화면 전환을 다룹니다. 나머지는 거의 순수 함수/데이터입니다.
 - `storage.js`의 `save`, `album`은 **모듈 로드 시점에** localStorage에서 읽힙니다. 여러 모듈이 같은 객체를 공유하며 직접 값을 바꿉니다(`save.cat = k; persist()`).
-- `backgrounds.js`의 `BG`도 로드 시점에 미리 그려집니다(`BG[1..4]`, 0번은 null).
+- `backgrounds.js`의 `BG`도 로드 시점에 미리 그려집니다(`BG[ch][s]`, 0번은 null). 챕터 함수(`bgLiving` 등)가 스테이지별 모습 표(`LIVING` 등)의 한 줄을 받아 그립니다.
 
 ## 3. 런타임 흐름
 
@@ -51,13 +51,13 @@ storage ─┬─ progress ◄─ cats                        │
 1. `activeCtx()` — 플레이 중이면 `play.cut`, 메뉴면 데모 컷(`demo`, 메뉴 뒤에서 고양이가 계속 뜀)
 2. 사진이 찍혔거나 일시정지면 정지(frozen) → `updateFx` 생략
 3. `stepCut` — 컷의 구간을 시간에 따라 진행. 점프 구간이 끝날 때까지 안 눌렀으면 `onMiss`
-4. 그리기: 배경 `BG[ch]` → `drawDyn`(빨래·참새) → `drawCat` → `drawPost`(챕터4 밤 조명)
+4. 그리기: 배경 `BG[ch][s]` → `drawDyn`(빨래·참새, 빨래는 스테이지별) → `drawCat` → `drawPost`(챕터4 밤 조명). `s`는 스테이지 모드면 `play.s`, 무한 모드면 `play.cfg.look`, 메뉴 데모는 1
 5. `needCapture`면 **뷰파인더를 그리기 전에** `capture()`로 프레임 영역(FR)을 잘라 사진 생성 → `onCaptured`
 6. `drawFinder` → 셔터 플래시
 
 ### 3.2 한 컷의 생애
 ```
-newCut()  → makeTimeline(cfg): [idle, (페이크, idle)×n, crouch, jump(480ms), land(900ms)]
+newCut()  → makeTimeline(cfg): [idle, (페이크, idle)×n, crouch, jump(JD=408ms), land(900ms)]
   │          페이크 종류: rise(일어섰다 앉기) / wiggle(엉덩이 흔들기) / tail(꼬리)
   ▼
 stepCut   → jump 구간에 들어가는 순간 cut.jumpStart = ts
@@ -65,7 +65,7 @@ stepCut   → jump 구간에 들어가는 순간 cut.jumpStart = ts
 shutter(t) 입력 시각 t (pointerdown/keydown의 e.timeStamp)
   ├ jumpStart 없음                     → early (허공 컷)
   ├ ms = t - jumpStart
-  │   <100 predict | ≤185 legend | ≤240 good | ≤300 butt | <480 out
+  │   <100 predict | ≤185 legend | ≤240 good | ≤300 butt | <408 out
   └ 점프 끝까지 안 누름 (stepCut)      → miss
   ▼
 cut.shot 설정 → 다음 프레임에 capture() → onCaptured
@@ -119,19 +119,21 @@ cfg = { f: [페이크 최소, 최대], real: 0~1 (페이크가 rise일 확률↑
 | 하고 싶은 것 | 고칠 곳 |
 | --- | --- |
 | 판정 구간·점프 시간 변경 | `config.js` `T_*`, `JD` → 기획서 표도 갱신 안내 |
+| 사진 프레임 위치 | `config.js` `FR` + 고양이 궤적(`START_X`, `GL`, `LAND_X`, `GR`, `JD`, `ARC`) + `backgrounds.js` 발판 + `effects.js` 가로등. 고양이와 프레임의 상대 위치가 바뀌면 사진이 판정과 어긋남 |
 | 별 기준, 클리어 기준, 컷 수 | `config.js` `STAR3`, `STAR2`, `CLEAR_OK`, `CUTS` (화면 문구도 자동으로 따라감) |
 | 스테이지 난이도 | `config.js` `STAGES` |
 | 무한 모드 난이도 곡선 | `config.js` `endlessCfg(n)` |
 | 무한 모드 목숨 | `config.js` `LIVES` |
 | 해금 조건 | `config.js` `CH_UNLOCK`, 판정은 `progress.js`, 고양이는 `cats.js` `need` |
 | 새 고양이 | `cats.js` `CATS` + `CAT_ORDER` |
-| 새 챕터 | `config.js` `CH`·`STAGES` (챕터 수 `NCH`는 `CH`에서 자동 계산), `backgrounds.js` `BG`, `effects.js` `drawDyn/drawPost`와 `endlessCfg`의 `ch ===` 분기 |
+| 새 챕터 | `config.js` `CH`·`STAGES` (챕터 수 `NCH`는 `CH`에서 자동 계산), `backgrounds.js`의 그리기 함수와 스테이지 모습 표, `LOOKS`·`DRAW`, `effects.js` `drawDyn/drawPost`와 `endlessCfg`의 `ch ===` 분기 |
+| 스테이지 배경 바꾸기 | `backgrounds.js`의 `LIVING`, `KITCHEN`, `BALCONY`, `ROOF` 표 (하늘색, 소품, 조명, 불빛 비율 등). 빨래는 `effects.js` `LAUNDRY`. 가구·발판 위치는 바꾸지 말 것 |
 | 새 방해 요소 | `effects.js` `fx`·`updateFx`·`drawDyn`, `config.js` cfg 플래그 |
 | 페이크 동작 추가 | `timeline.js` `makeTimeline`(종류 선택) + `livePose`(자세) |
 | 고양이 자세/점프 포즈 | `cats.js` `buildCat` (stand/jump 모드, `L` 표의 variant) |
 | 효과음 | `audio.js` `sfx` |
 | 결과 화면 문구 | `main.js` `LABEL`, `finishStage`, `finishEndless` |
-| 실제 이미지 리소스로 교체 | `backgrounds.js`(BG를 Image로), `cats.js` `drawCat` — 2차 리소스 도착 후 |
+| 실제 이미지 리소스로 교체 | `backgrounds.js`(BG[ch][s]를 Image로, 208×448에서 (14,64)부터 180×320 잘라 쓰기), `cats.js` `drawCat`(64×32 칸, 기준점 30,28) — 도트 리소스 지시서 참고 |
 
 ## 6. 정리 이력과 남은 후보
 

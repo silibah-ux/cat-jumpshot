@@ -1,7 +1,10 @@
 // Game rules. The web prototype is the source of truth: change numbers here, then sync the planning doc.
 export const W = 180, H = 320;
-export const START_X = 16, GL = 210, LAND_X = 170, GR = 196, JD = 480, ARC = 34;
-export const FR = { x: 35, y: 136, s: 64 };
+// Photo frame sits dead centre. The flight is the original 480 ms arc moved with the frame (+23, -8),
+// cut short where it meets a higher landing ledge so the cat still lands on screen.
+// At any ms the cat sits in the frame exactly as before, so photos still match the judgment tiers below.
+export const FR = { x: (W - 64) / 2, y: (H - 64) / 2, s: 64 };
+export const START_X = 39, GL = 202, LAND_X = 170, GR = 173, JD = 408, ARC = 24.5;
 export const T_PRED = 100, T_LEG = 185, T_GOOD = 240, T_BUTT = 300;
 
 export const CH = [null,
@@ -25,5 +28,6 @@ export const STAGES = {
 export function stageCfg(ch, s) { return Object.assign({ w: [800, 1800] }, STAGES[ch][s - 1]); }
 export function endlessCfg(n) {
   const ch = 1 + Math.floor(n / 6) % NCH;
-  return { ch, f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035), w: [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)], laundry: ch === 3 ? 1 : 0, birds: ch === 3 ? 1 : 0, flicker: ch === 4 ? 1 : 0 };
+  return { ch, f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035), w: [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)], laundry: ch === 3 ? 1 : 0, birds: ch === 3 ? 1 : 0, flicker: ch === 4 ? 1 : 0,
+    look: 1 + Math.floor((n % 6) * NST / 6) };  // background stage look: time moves on as the run stays in a chapter
 }

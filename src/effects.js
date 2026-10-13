@@ -16,11 +16,18 @@ export function updateFx(cfg, ch, ts, dt) {
   fx.lampOff = Math.max(0, fx.lampOff - dt);
   if (ch !== 3) fx.birds.length = 0;
 }
-export function drawDyn(g, ch, t) {
+// Laundry on the balcony line, different washing each stage.
+export const LAUNDRY = [
+  [[22, 'shirt', '#f4f2ec'], [52, 'towel', '#e79a9a'], [96, 'shirt', '#9ec1e0'], [130, 'towel', '#f2d27a'], [158, 'sock', '#ffffff']],
+  [[18, 'towel', '#9ec1e0'], [46, 'shirt', '#e8b0c8'], [84, 'sock', '#f2d27a'], [104, 'shirt', '#f4f2ec'], [140, 'towel', '#b7d3a4']],
+  [[24, 'shirt', '#f2d27a'], [60, 'sock', '#e79a9a'], [78, 'towel', '#f4f2ec'], [112, 'shirt', '#a9b6e8'], [150, 'sock', '#9ec1e0']],
+  [[20, 'towel', '#f2b38a'], [50, 'shirt', '#f4e4cc'], [92, 'towel', '#e0a0a0'], [124, 'shirt', '#c9b4e0'], [160, 'sock', '#f8efe0']],
+  [[22, 'shirt', '#c8c4d8'], [56, 'towel', '#b07890'], [100, 'shirt', '#7f97b8'], [134, 'towel', '#c0a868'], [160, 'sock', '#d8d4e4']]
+];
+export function drawDyn(g, ch, s, t) {
   if (ch === 3) {
     R(g, 0, 62, W, 1, '#5d6a75');
-    const items = [[22, 'shirt', '#f4f2ec'], [52, 'towel', '#e79a9a'], [96, 'shirt', '#9ec1e0'], [130, 'towel', '#f2d27a'], [158, 'sock', '#ffffff']];
-    items.forEach(([x, k, c], i) => {
+    LAUNDRY[s - 1].forEach(([x, k, c], i) => {
       const dx = Math.round(Math.sin(t / 650 + i) * 1 + fx.gust * Math.sin(t / 55 + i) * 4);
       R(g, x + 2, 60, 1, 4, '#c96a5a');
       if (k === 'shirt') { R(g, x + dx, 64, 16, 14, c); R(g, x - 4 + dx, 64, 4, 6, c); R(g, x + 16 + dx, 64, 4, 6, c); R(g, x + 6 + dx, 64, 4, 2, 'rgba(0,0,0,.12)'); }
@@ -41,12 +48,12 @@ export function drawPost(g, ch) {
   g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = 'lighter';
   if (fx.lampOff <= 0) {
-    const gr = g.createRadialGradient(110, 122, 4, 110, 160, 90);
+    const gr = g.createRadialGradient(133, 114, 4, 133, 152, 90);
     gr.addColorStop(0, 'rgba(255,214,140,.28)'); gr.addColorStop(1, 'rgba(255,214,140,0)');
-    g.fillStyle = gr; g.fillRect(0, 100, W, 140);
+    g.fillStyle = gr; g.fillRect(0, 92, W, 140);
   }
   g.globalCompositeOperation = 'source-over';
-  if (fx.lampOff <= 0) R(g, 106, 120, 10, 2, '#ffe8a6');
+  if (fx.lampOff <= 0) R(g, 129, 112, 10, 2, '#ffe8a6');
 }
 export function drawFinder(g) {
   g.fillStyle = 'rgba(10,8,6,.24)';
