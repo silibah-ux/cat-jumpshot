@@ -40,7 +40,7 @@ PATH="/opt/homebrew/opt/node@22/bin:$PATH" npm test
 | --- | --- |
 | `index.html` | 화면 마크업 (타이틀, 스테이지 선택, 고양이, 앨범, 일시정지, 결과, 사진 연출) |
 | `src/styles.css` | 전체 스타일. 화면 크기 단위는 `--u` (화면 너비의 1%) |
-| `src/config.js` | **게임 규칙 숫자**: 좌표, 점프 시간, 판정 구간, 챕터·스테이지 난이도, 무한 모드 난이도 |
+| `src/config.js` | **게임 규칙 숫자**: 좌표, 점프 시간, 판정 구간, 챕터·스테이지 수, 클리어·별·해금 기준, 목숨, 앨범 장수, 스테이지·무한 모드 난이도 |
 | `src/timeline.js` | 한 컷의 진행(대기 → 페이크 → 웅크림 → 점프 → 착지)과 순간별 고양이 자세 |
 | `src/cats.js` | 고양이 4마리 팔레트와 코드로 그리는 임시 도트 |
 | `src/backgrounds.js` | 챕터 배경 4장 (코드로 그린 임시 도트) |
@@ -55,7 +55,7 @@ PATH="/opt/homebrew/opt/node@22/bin:$PATH" npm test
 | `reference/cat-jumpshot-artifact.html` | 모듈로 나누기 전, 아티팩트에 올라간 원본 단일 파일 (비교용, 수정하지 않음) |
 | `docs/ARCHITECTURE.md` | 런타임 흐름, 화면 상태, 데이터 형태, 작업별 수정 위치, 정리 후보 |
 
-모듈 순서(의존 방향): util → canvas → config → storage → cats → progress → backgrounds → timeline → effects → audio → main. 새 모듈을 만들면 `tools/build-single.mjs`의 `ORDER`에도 넣어야 합니다. 단일 파일 빌드는 `import` 줄을 지우고 `export`를 떼어 순서대로 붙이므로, 모듈 사이에 같은 최상위 이름을 두지 마세요.
+모듈 순서(의존 방향): util → canvas → config → storage → cats → progress → backgrounds → timeline → effects → audio → main. 새 모듈을 만들면 `tools/build-single.mjs`의 `ORDER`에도 넣어야 합니다. 단일 파일 빌드는 `import` 줄을 지우고 `export`를 떼어 순서대로 붙이므로, import는 한 줄로, export는 `export const/let/function`만 쓰고, 모듈 사이에 같은 최상위 이름을 두지 마세요. 어기면 `npm run build`가 파일:줄을 알려주며 실패합니다.
 
 ## 게임 규칙 요약 (자세한 값은 src/config.js)
 - 논리 해상도 180×320. 출발 x=16 (윗면 y=210) → 착지 x=170 (윗면 y=196), 점프 480ms, 사진 프레임 (35,136) 64×64
@@ -80,8 +80,6 @@ PATH="/opt/homebrew/opt/node@22/bin:$PATH" npm test
 - 게임 이름
 
 ## 알려진 문제
-- 무한 모드 결과에서 성공 컷이 없을 때도 "가장 빨랐던 5컷"이라고 표시됨 (실제로는 마지막 시도 5장)
 - 웹의 ms는 기기·브라우저 터치 지연만큼 높게 나올 수 있음. 판정 감 확인용이며 랭킹 기준이 아님
 - 고양이·배경은 코드로 그린 임시 도트. 2차 리소스가 오면 교체 예정
-- 규칙 숫자 일부가 아직 `src/main.js`에 있음: 별 기준 200/235ms·클리어 3/5컷(`finishStage`), 무한 모드 목숨 3(`startEndless`), 앨범 40장(`wireBest`). config.js로 옮길 후보
-- 챕터 수 4가 `main.js`(`goChapters`, `finishStage`)와 `config.js`(`endlessCfg`)에 하드코딩됨
+- 챕터별 연출은 아직 번호로 분기함: 빨래·참새는 챕터 3, 밤 조명·가로등은 챕터 4 (`effects.js`, `endlessCfg`). 챕터를 추가하면 여기도 봐야 함

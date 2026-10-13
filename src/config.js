@@ -10,6 +10,12 @@ export const CH = [null,
   { name: '베란다', line: '처음 맡는 바깥 공기. 빨래가 펄럭인다.' },
   { name: '지붕', line: '달빛 아래, 동네에서 가장 높은 점프.' }
 ];
+export const NCH = CH.length - 1, NST = 5;     // chapters, stages per chapter
+export const CUTS = 5, CLEAR_OK = 3;           // cuts per stage, successful cuts needed to clear
+export const STAR3 = 200, STAR2 = 235;         // stage average ms for 3 / 2 stars
+export const CH_UNLOCK = 8;                    // stars in the previous chapter that open the next one
+export const LIVES = 3;                        // endless mode: failures allowed
+export const ALBUM_MAX = 40;                   // photos kept in the album
 export const STAGES = {
   1: [{ f: [0, 0], real: 0, w: [1300, 2300] }, { f: [0, 1], real: .1, w: [1100, 2200] }, { f: [1, 1], real: .2, w: [1000, 2000] }, { f: [1, 2], real: .3, w: [900, 2000] }, { f: [1, 2], real: .4, w: [900, 1900] }],
   2: [{ f: [1, 1], real: .4 }, { f: [1, 2], real: .45 }, { f: [1, 2], real: .5 }, { f: [2, 2], real: .55 }, { f: [2, 3], real: .6 }],
@@ -18,6 +24,6 @@ export const STAGES = {
 };
 export function stageCfg(ch, s) { return Object.assign({ w: [800, 1800] }, STAGES[ch][s - 1]); }
 export function endlessCfg(n) {
-  const ch = 1 + Math.floor(n / 6) % 4;
+  const ch = 1 + Math.floor(n / 6) % NCH;
   return { ch, f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035), w: [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)], laundry: ch === 3 ? 1 : 0, birds: ch === 3 ? 1 : 0, flicker: ch === 4 ? 1 : 0 };
 }

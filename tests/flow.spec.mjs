@@ -126,6 +126,9 @@ test('무한 모드는 잠겨 있다가 해금되고, 3번 실패하면 끝난�
   }
   await screenIs(page, 'result');
   await expect(page.locator('#ov-result .big')).toHaveText('0컷 찍음');
+  // No successful cut: the grid shows the last attempts, and the note must say so.
+  await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
+  await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
   await snap(page, '08-endless-result');
 
   expect(errors).toEqual([]);

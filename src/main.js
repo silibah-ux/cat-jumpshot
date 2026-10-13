@@ -1,6 +1,6 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, stageCfg, endlessCfg } from './config.js';
+import { W, H, JD, FR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, NST, CUTS, CLEAR_OK, STAR3, STAR2, CH_UNLOCK, LIVES, ALBUM_MAX, stageCfg, endlessCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
 import { key, chStars, chUnlocked, stUnlocked, endlessOpen, catOpen } from './progress.js';
@@ -74,10 +74,10 @@ function startStage(ch, s) {
   else showHint('', '');
 }
 function startEndless() {
-  play = { mode: 'endless', count: 0, lives: 3, results: [], ch: 1 };
+  play = { mode: 'endless', count: 0, lives: LIVES, results: [], ch: 1 };
   fx.birds.length = 0;
   newCut();
-  showHint('실패 3번까지 계속 찍어요', '');
+  showHint('실패 ' + LIVES + '번까지 계속 찍어요', '');
 }
 function shutter(t) {
   if (screenName !== 'play' || !play || !play.cut || play.cut.shot) return;
@@ -155,7 +155,7 @@ function nextAfterToast() {
   if (screenName !== 'cut') return;
   clearTimeout(toastTimer);
   $('reveal').hidden = true;
-  if (play.mode === 'stage') { if (play.results.length >= 5) finishStage(); else newCut(); }
+  if (play.mode === 'stage') { if (play.results.length >= CUTS) finishStage(); else newCut(); }
   else { if (play.lives <= 0) finishEndless(); else newCut(); }
 }
 
@@ -189,7 +189,7 @@ function wireBest(list) {
   $('r-keep').onclick = () => {
     const r = list[sel];
     album.unshift({ img: r.img, ms: r.ms == null ? null : r.ms, kind: r.kind, where: r.where, date: STAMP });
-    if (album.length > 40) album.length = 40;
+    if (album.length > ALBUM_MAX) album.length = ALBUM_MAX;
     const st = storeAlbum();
     $('r-msg').textContent = st === 'ok' ? '앨범에 담았어요. 처음 화면의 앨범에서 볼 수 있어요.'
       : st === 'trimmed' ? '앨범에 담았어요. 공간이 부족해 가장 오래된 사진을 정리했어요.'
@@ -257,23 +257,23 @@ function openViewer(i) {
 }
 function finishStage() {
   const okR = play.results.filter(r => isOk(r.kind));
-  const cleared = okR.length >= 3;
+  const cleared = okR.length >= CLEAR_OK;
   const avg = okR.length ? Math.round(okR.reduce((a, r) => a + r.ms, 0) / okR.length) : null;
-  const stars = !cleared ? 0 : avg <= 200 ? 3 : avg <= 235 ? 2 : 1;
+  const stars = !cleared ? 0 : avg <= STAR3 ? 3 : avg <= STAR2 ? 2 : 1;
   const k = key(play.ch, play.s);
   const prevStars = save.stars[k] || 0, prevBest = save.bestAvg[k];
   if (stars > prevStars) save.stars[k] = stars;
   const newBest = cleared && (prevBest == null || avg < prevBest);
   if (newBest) save.bestAvg[k] = avg;
   persist();
-  const hasNext = play.s < 5 ? stUnlocked(play.ch, play.s + 1) : (play.ch < 4 && stUnlocked(play.ch + 1, 1));
+  const hasNext = play.s < NST ? stUnlocked(play.ch, play.s + 1) : (play.ch < NCH && stUnlocked(play.ch + 1, 1));
   const o = $('ov-result');
   o.innerHTML = '<div class="res-head"><p class="eyebrow">' + play.ch + '-' + play.s + ' · ' + CH[play.ch].name + '</p>' +
     '<h2>' + (cleared ? '클리어!' : '아쉽게 실패') + '</h2>' +
     '<div class="stars" aria-label="별 ' + stars + '개">' + [1, 2, 3].map(i => i <= stars ? '<b>★</b>' : '★').join('') + '</div>' +
     (newBest && prevBest != null ? '<span class="badge">개인 최고 기록</span>' : '') +
-    '<div class="stat">성공 <em>' + okR.length + '/5</em>' + (avg != null ? ' · 평균 <em>' + avg + 'ms</em>' : '') + '</div>' +
-    '<p class="note">' + (cleared ? '평균 200ms 이하면 별 3개, 235ms 이하면 별 2개예요.' : '5컷 중 3컷 이상 찍으면 클리어예요.') +
+    '<div class="stat">성공 <em>' + okR.length + '/' + CUTS + '</em>' + (avg != null ? ' · 평균 <em>' + avg + 'ms</em>' : '') + '</div>' +
+    '<p class="note">' + (cleared ? '평균 ' + STAR3 + 'ms 이하면 별 3개, ' + STAR2 + 'ms 이하면 별 2개예요.' : CUTS + '컷 중 ' + CLEAR_OK + '컷 이상 찍으면 클리어예요.') +
     (save.bestAvg[k] != null ? ' 최고 평균 ' + save.bestAvg[k] + 'ms.' : '') + '</p></div>' +
     gridHTML(play.results, bestIndex(play.results)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-list">목록</button><button class="btn ghost" id="r-retry">다시</button>' +
@@ -282,7 +282,7 @@ function finishStage() {
   wireBest(play.results);
   $('r-list').onclick = () => { sfx.tap(); goChapters(); };
   $('r-retry').onclick = () => { sfx.tap(); startStage(play.ch, play.s); };
-  if ($('r-next')) $('r-next').onclick = () => { sfx.tap(); if (play.s < 5) startStage(play.ch, play.s + 1); else startStage(play.ch + 1, 1); };
+  if ($('r-next')) $('r-next').onclick = () => { sfx.tap(); if (play.s < NST) startStage(play.ch, play.s + 1); else startStage(play.ch + 1, 1); };
 }
 function finishEndless() {
   const okR = play.results.filter(r => isOk(r.kind));
@@ -291,13 +291,14 @@ function finishEndless() {
   const better = !prev || play.count > prev.count || (play.count === prev.count && avg != null && (prev.avg == null || avg < prev.avg));
   if (better && play.count > 0) { save.endless = { count: play.count, avg }; persist(); }
   const top5 = okR.length ? okR.slice().sort((a, b) => a.ms - b.ms).slice(0, 5) : play.results.slice(-5);
+  const shown = okR.length ? '아래는 가장 빨랐던 ' + top5.length + '컷이에요.' : '아래는 마지막으로 찍은 ' + top5.length + '장이에요.';
   const o = $('ov-result');
   o.innerHTML = '<div class="res-head"><p class="eyebrow">ENDLESS · 동네 모드</p>' +
     '<div class="big">' + play.count + '컷 찍음</div>' +
     (better && play.count > 0 && prev ? '<span class="badge">새 기록</span>' : '') +
     '<div class="stat">' + (avg != null ? '평균 <em>' + avg + 'ms</em>' : '성공한 컷이 없어요') + '</div>' +
     '<p class="note">' + (save.endless ? '내 최고 기록 ' + save.endless.count + '컷' + (save.endless.avg != null ? ' · 평균 ' + save.endless.avg + 'ms' : '') + '. ' : '') +
-    '앱에서는 이 기록이 전체 랭킹에 올라가요. 아래는 가장 빨랐던 5컷이에요.</p></div>' +
+    '앱에서는 이 기록이 전체 랭킹에 올라가요. ' + shown + '</p></div>' +
     gridHTML(top5, bestIndex(top5)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-home">처음으로</button><button class="btn" id="r-again">다시 도전</button></div>';
   setScreen('result');
@@ -323,7 +324,7 @@ function updateHud() {
   if (play.mode === 'stage') {
     $('hud-lbl').innerHTML = '<b>' + play.ch + '-' + play.s + '</b>' + CH[play.ch].name;
     let h = '';
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < CUTS; i++) {
       const r = play.results[i];
       if (r) h += isOk(r.kind) ? '<span class="ok"></span>' : '<span class="bad">×</span>';
       else h += '<span class="' + (i === play.results.length ? 'cur' : '') + '"></span>';
@@ -332,7 +333,7 @@ function updateHud() {
   } else {
     $('hud-lbl').innerHTML = '<b>∞</b>' + CH[play.ch].name;
     let h = '<span class="cnt">' + play.count + '</span>';
-    for (let i = 0; i < 3; i++) h += i < play.lives ? '<span class="ok"></span>' : '<span class="bad">×</span>';
+    for (let i = 0; i < LIVES; i++) h += i < play.lives ? '<span class="ok"></span>' : '<span class="bad">×</span>';
     f.innerHTML = h;
   }
 }
@@ -347,12 +348,12 @@ function goTitle() {
 function goChapters() {
   play = null; newDemo();
   const list = $('chap-list'); list.innerHTML = '';
-  for (let c = 1; c <= 4; c++) {
+  for (let c = 1; c <= NCH; c++) {
     const open = chUnlocked(c);
     const el = document.createElement('div');
     el.className = 'chap' + (open ? '' : ' locked');
-    let h = '<header><h3><b>' + c + '</b>' + CH[c].name + '</h3><span class="st">★ ' + chStars(c) + '/15</span></header><p>' + (open ? CH[c].line : '챕터 ' + (c - 1) + '에서 별 8개를 모으면 열려요') + '</p><div class="stgs">';
-    for (let s = 1; s <= 5; s++) {
+    let h = '<header><h3><b>' + c + '</b>' + CH[c].name + '</h3><span class="st">★ ' + chStars(c) + '/' + NST * 3 + '</span></header><p>' + (open ? CH[c].line : '챕터 ' + (c - 1) + '에서 별 ' + CH_UNLOCK + '개를 모으면 열려요') + '</p><div class="stgs">';
+    for (let s = 1; s <= NST; s++) {
       const st = save.stars[key(c, s)] || 0, un = stUnlocked(c, s);
       h += '<button class="stg' + (st ? ' clear' : '') + '" data-c="' + c + '" data-s="' + s + '"' + (un ? '' : ' disabled') + ' aria-label="스테이지 ' + c + '-' + s + (st ? ', 별 ' + st + '개' : '') + '">' + c + '-' + s + '<i>' + (st ? '★'.repeat(st) : un ? '·' : '잠김') + '</i></button>';
     }

@@ -1,7 +1,7 @@
 # 코드 구조 상세 (이어서 개발하기 위한 지도)
 
 `CLAUDE.md`는 규칙과 요약, 이 문서는 "어디를 고치면 무엇이 바뀌는지"를 정리합니다.
-코드 기준일: 커밋 `32bf2bd` (v0.3.0, 2026-10-13).
+코드 기준일: 2026-10-13 (v0.3.0 + 정리 커밋).
 
 ## 1. 폴더 구조
 
@@ -119,13 +119,13 @@ cfg = { f: [페이크 최소, 최대], real: 0~1 (페이크가 rise일 확률↑
 | 하고 싶은 것 | 고칠 곳 |
 | --- | --- |
 | 판정 구간·점프 시간 변경 | `config.js` `T_*`, `JD` → 기획서 표도 갱신 안내 |
-| 별 기준(200/235ms), 클리어 기준(3/5) | `main.js` `finishStage` (※ 아직 config로 안 빠져 있음) |
+| 별 기준, 클리어 기준, 컷 수 | `config.js` `STAR3`, `STAR2`, `CLEAR_OK`, `CUTS` (화면 문구도 자동으로 따라감) |
 | 스테이지 난이도 | `config.js` `STAGES` |
 | 무한 모드 난이도 곡선 | `config.js` `endlessCfg(n)` |
-| 무한 모드 목숨 | `main.js` `startEndless` (`lives: 3`) |
-| 해금 조건 | `progress.js` (챕터 별 8개), `cats.js` `need` |
+| 무한 모드 목숨 | `config.js` `LIVES` |
+| 해금 조건 | `config.js` `CH_UNLOCK`, 판정은 `progress.js`, 고양이는 `cats.js` `need` |
 | 새 고양이 | `cats.js` `CATS` + `CAT_ORDER` |
-| 새 챕터 | `config.js` `CH`·`STAGES`, `backgrounds.js` `BG`, `effects.js` `drawDyn/drawPost`의 `ch ===` 분기, `main.js`의 `c <= 4`·`play.ch < 4` 하드코딩 |
+| 새 챕터 | `config.js` `CH`·`STAGES` (챕터 수 `NCH`는 `CH`에서 자동 계산), `backgrounds.js` `BG`, `effects.js` `drawDyn/drawPost`와 `endlessCfg`의 `ch ===` 분기 |
 | 새 방해 요소 | `effects.js` `fx`·`updateFx`·`drawDyn`, `config.js` cfg 플래그 |
 | 페이크 동작 추가 | `timeline.js` `makeTimeline`(종류 선택) + `livePose`(자세) |
 | 고양이 자세/점프 포즈 | `cats.js` `buildCat` (stand/jump 모드, `L` 표의 variant) |
@@ -133,13 +133,18 @@ cfg = { f: [페이크 최소, 최대], real: 0~1 (페이크가 rise일 확률↑
 | 결과 화면 문구 | `main.js` `LABEL`, `finishStage`, `finishEndless` |
 | 실제 이미지 리소스로 교체 | `backgrounds.js`(BG를 Image로), `cats.js` `drawCat` — 2차 리소스 도착 후 |
 
-## 6. 분석 중 발견한 점 (수정 후보)
+## 6. 정리 이력과 남은 후보
 
-1. **무한 모드 결과 문구** (`main.js:293, 300`) — 성공 컷이 없으면 `play.results.slice(-5)`(마지막 5장)를 보여주는데 문구는 항상 "가장 빨랐던 5컷". CLAUDE.md "알려진 문제"와 같은 건.
-2. **규칙 숫자가 main.js에 남아 있음** — 별 기준 200/235ms, 클리어 3/5컷, 컷 5장, 목숨 3, 앨범 40장(`main.js:192`, `storage.js`에는 없음). "규칙 숫자는 config.js에만" 규칙과 어긋나므로 옮기는 게 좋습니다.
-3. **챕터 수 4 하드코딩** — `goChapters`의 `c <= 4`, `finishStage`의 `play.ch < 4`, `endlessCfg`의 `% 4`. 챕터를 늘릴 때 `CH.length - 1`로 바꾸면 편합니다.
-4. **결과/앨범 HTML을 문자열로 조립** — 현재 데이터는 모두 내부 값이라 안전하지만, 이름 입력 같은 사용자 문자열을 넣게 되면 이스케이프가 필요합니다.
-5. **단일 파일 빌드 제약** — `import`/`export`를 줄 단위 정규식으로 지우므로 여러 줄 import, `export default`, `export { }` 문법을 쓰면 빌드가 깨집니다. 한 줄 `import { ... } from './x.js';`와 `export const/let/function`만 쓰세요.
+2026-10-13 정리 커밋에서 고친 것:
+- 규칙 숫자를 `config.js`로 모음: `NCH`, `NST`, `CUTS`, `CLEAR_OK`, `STAR3`, `STAR2`, `CH_UNLOCK`, `LIVES`, `ALBUM_MAX`. 결과·챕터 화면 문구도 이 값을 씀
+- 챕터 수 하드코딩(4) 제거 → `NCH = CH.length - 1`
+- 무한 모드 결과 문구: 성공 컷이 있으면 "가장 빨랐던 N컷", 없으면 "마지막으로 찍은 N장" (테스트 추가)
+- `npm run build`가 여러 줄 import, `export default/{ }/*`, 모듈 간 최상위 이름 중복을 찾아 실패시킴
+
+남은 후보:
+1. **챕터별 연출이 번호로 분기** — `effects.js`(`ch === 3` 빨래·참새, `ch === 4` 밤 조명), `endlessCfg`의 방해 요소 플래그. 챕터 설정(`CH`)에 연출 플래그를 넣으면 깔끔해집니다.
+2. **결과/앨범 HTML을 문자열로 조립** — 현재 데이터는 모두 내부 값이라 안전하지만, 이름 입력 같은 사용자 문자열을 넣게 되면 이스케이프가 필요합니다.
+3. **Playwright 1.48 + Node 26 비호환** — 테스트는 Node 22로 실행. Playwright를 올리면 해결될 수 있음(의존성 변경이라 보류).
 
 ## 7. 개발 루프
 
