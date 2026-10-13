@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>고양이 점프샷</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&family=Silkscreen:wght@400;700&display=swap">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<main id="app">
+  <div id="wrap">
+    <div id="screen">
+      <canvas id="game" width="180" height="320" aria-label="고양이 점프샷 게임 화면"></canvas>
+
+      <div id="hud" hidden>
+        <div class="lbl" id="hud-lbl"><b>1-1</b>거실</div>
+        <div id="film"></div>
+        <button class="btn ghost" id="pausebtn" aria-label="일시정지">II</button>
+      </div>
+      <div id="hint" hidden></div>
+      <div id="reveal" hidden>
+        <div class="rv-bg"></div>
+        <div class="rv-photo"><div class="paper"><img id="rv-img" alt=""></div></div>
+        <div class="rv-info" id="rv-info"></div>
+      </div>
+
+      <section class="ov" id="ov-title">
+        <div class="logo">
+          <i></i><i></i><i></i><i></i>
+          <p class="eyebrow">NYAN SHOT · WEB PROTO</p>
+          <h1><small>고양이</small>점프샷</h1>
+          <p class="tag">뛰는 순간, 셔터를 눌러.</p>
+        </div>
+        <div class="menu">
+          <button class="btn" id="b-stage">스테이지</button>
+          <button class="btn ghost" id="b-endless">무한 모드</button>
+          <p class="lock" id="endless-lock">챕터 1을 클리어하면 열려요</p>
+          <div class="row"><button class="btn ghost" id="b-cats">고양이</button><button class="btn ghost" id="b-album">앨범</button></div>
+          <div class="foot">
+            <span id="best-line">무한 모드 기록 없음</span>
+            <button class="link" id="b-sound">소리 켜짐</button>
+            <button class="link" id="b-unlock">테스트용 전체 해금</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="ov dim" id="ov-chap" hidden>
+        <button class="btn ghost back" data-go="title">← 처음으로</button>
+        <h2>스테이지</h2>
+        <div id="chap-list" style="display:flex;flex-direction:column;gap:calc(var(--u)*3)"></div>
+      </section>
+
+      <section class="ov dim" id="ov-cats" hidden>
+        <button class="btn ghost back" data-go="title">← 처음으로</button>
+        <h2>고양이 고르기</h2>
+        <p class="note">외형만 다르고 실력 차이는 없어요. 챕터를 깨면 그 동네 고양이가 합류해요.</p>
+        <div class="cats" id="cat-list"></div>
+      </section>
+
+      <section class="ov dim" id="ov-album" hidden>
+        <button class="btn ghost back" data-go="title">← 처음으로</button>
+        <h2>앨범</h2>
+        <p class="note" id="album-note">베스트컷으로 고른 사진이 모여요. 사진을 누르면 크게 보고 기기에 저장할 수 있어요.</p>
+        <div id="album-list"></div>
+        <div id="viewer" hidden></div>
+      </section>
+
+      <section class="ov dim" id="ov-pause" hidden>
+        <h2>일시정지</h2>
+        <p class="note">다시 시작하면 지금 컷은 새로 시작해요.</p>
+        <button class="btn" id="p-resume">계속</button>
+        <button class="btn ghost" id="p-restart">처음부터 다시</button>
+        <button class="btn ghost" id="p-sound">소리 켜짐</button>
+        <button class="btn ghost" id="p-quit">나가기</button>
+      </section>
+
+      <section class="ov dim" id="ov-result" hidden></section>
+    </div>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+import { rand, ri } from './util.js';
+import { START_X, GL, LAND_X, GR, JD, ARC } from './config.js';
+
+// Cut timeline: idle / fakes / crouch / jump / land, and the cat pose at any moment.
+export function makeTimeline(cfg) {
+  const segs = [{ k: 'idle', d: rand(cfg.w[0], cfg.w[1]) }];
+  const n = ri(cfg.f[0], cfg.f[1]);
+  for (let i = 0; i < n; i++) {
+    const x = Math.random();
+    const k = x < cfg.real * 0.7 ? 'rise' : x < 0.85 ? 'wiggle' : 'tail';
+    segs.push({ k, d: k === 'rise' ? rand(1100, 1500) : k === 'wiggle' ? rand(650, 1250) : rand(800, 1200) });
+    segs.push({ k: 'idle', d: rand(cfg.w[0] * .55, cfg.w[1] * .8) });
+  }
+  segs.push({ k: 'crouch', d: rand(320, 1150 - 450 * cfg.real) });
+  segs.push({ k: 'jump', d: JD });
+  segs.push({ k: 'land', d: 900 });
+  return segs;
+}
+export const ease = u => u < 0 ? 0 : u > 1 ? 1 : u;
+export function livePose(cut, t) {
+  const seg = cut.segs[Math.min(cut.i, cut.segs.length - 1)];
+  const e = cut.segStart == null ? 0 : t - cut.segStart, d = seg.d;
+  const blink = (t % 3200) < 130 ? 'blink' : 'open';
+  switch (seg.k) {
+    case 'idle': return [{ mode: 'stand', tail: .25 * Math.sin(t / 600), eyes: blink }, START_X, GL];
+    case 'wiggle': {
+      let c = ease(e / 200); if (e > d - 260) c = 1 - ease((e - (d - 260)) / 260);
+      return [{ mode: 'stand', crouch: c, wig: Math.sin(e / 55) * 1.5 * c, eyes: 'open', tail: .1 }, START_X, GL];
+    }
+    case 'crouch': {
+      const c = ease(e / 200);
+      return [{ mode: 'stand', crouch: c, wig: e > d - 90 ? 0 : Math.sin(e / 55) * 1.5 * c, eyes: 'open', tail: .1 }, START_X, GL];
+    }
+    case 'rise': {
+      const u = e / d;
+      if (u < .3) { const c = ease(e / 200); return [{ mode: 'stand', crouch: c, wig: Math.sin(e / 55) * 1.5 * c, eyes: 'open', tail: .1 }, START_X, GL]; }
+      if (u < .42) { const k = (u - .3) / .12; return [{ mode: 'stand', crouch: 1 - .7 * k, rise: k, eyes: 'open' }, START_X, GL]; }
+      if (u < .62) return [{ mode: 'stand', crouch: .3, rise: 1, eyes: 'wide' }, START_X, GL];
+      if (u < .8) { const k = (u - .62) / .18; return [{ mode: 'stand', crouch: .3 * (1 - k), rise: 1 - k, eyes: 'open' }, START_X, GL]; }
+      return [{ mode: 'stand', look: true, eyes: 'smug', tail: .3 * Math.sin(t / 300) }, START_X, GL];
+    }
+    case 'tail': return [{ mode: 'stand', crouch: .25, tail: .6 * Math.sin(e / 70), eyes: 'wide' }, START_X, GL];
+    case 'jump': { const p = ease(e / d); const [x, y] = arcAt(p); return [{ mode: 'jump', p, eyes: 'open' }, x, y]; }
+    case 'land': return [{ mode: 'stand', crouch: .8 * (1 - ease(e / 300)), eyes: e > 400 ? 'smug' : 'open', tail: .2 * Math.sin(t / 500) }, LAND_X, GR];
+  }
+}
+export function arcAt(p) { return [START_X + (LAND_X - START_X) * p, GL + (GR - GL) * p - ARC * 4 * p * (1 - p)]; }
+export function shotPose(sh) {
+  if (sh.kind === 'early') return [{ mode: 'stand', crouch: .2, lean: 16, eyes: 'mock', tail: .4 }, START_X, GL];
+  if (sh.kind === 'miss') return [{ mode: 'stand', eyes: 'smug', tail: .3 }, LAND_X, GR];
+  const p = sh.ms / JD; const [x, y] = arcAt(p);
+  return [{ mode: 'jump', p, variant: sh.variant, eyes: sh.eyes }, x, y];
+}

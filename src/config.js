@@ -1,0 +1,23 @@
+// Game rules. The web prototype is the source of truth: change numbers here, then sync the planning doc.
+export const W = 180, H = 320;
+export const START_X = 16, GL = 210, LAND_X = 170, GR = 196, JD = 480, ARC = 34;
+export const FR = { x: 35, y: 136, s: 64 };
+export const T_PRED = 100, T_LEG = 185, T_GOOD = 240, T_BUTT = 300;
+
+export const CH = [null,
+  { name: '거실', line: '오늘도 소파에서 캣타워로.' },
+  { name: '부엌', line: '식탁에서 냉장고 위로, 간식 냄새를 따라.' },
+  { name: '베란다', line: '처음 맡는 바깥 공기. 빨래가 펄럭인다.' },
+  { name: '지붕', line: '달빛 아래, 동네에서 가장 높은 점프.' }
+];
+export const STAGES = {
+  1: [{ f: [0, 0], real: 0, w: [1300, 2300] }, { f: [0, 1], real: .1, w: [1100, 2200] }, { f: [1, 1], real: .2, w: [1000, 2000] }, { f: [1, 2], real: .3, w: [900, 2000] }, { f: [1, 2], real: .4, w: [900, 1900] }],
+  2: [{ f: [1, 1], real: .4 }, { f: [1, 2], real: .45 }, { f: [1, 2], real: .5 }, { f: [2, 2], real: .55 }, { f: [2, 3], real: .6 }],
+  3: [{ f: [1, 2], real: .55, laundry: 1 }, { f: [1, 2], real: .6, laundry: 1, birds: 1 }, { f: [2, 3], real: .65, laundry: 1, birds: 1 }, { f: [2, 3], real: .7, laundry: 1, birds: 1 }, { f: [2, 3], real: .75, laundry: 1, birds: 1 }],
+  4: [{ f: [2, 3], real: .7 }, { f: [2, 3], real: .75, flicker: 1 }, { f: [2, 3], real: .8, flicker: 1 }, { f: [2, 3], real: .85, flicker: 1 }, { f: [3, 3], real: .9, flicker: 1 }]
+};
+export function stageCfg(ch, s) { return Object.assign({ w: [800, 1800] }, STAGES[ch][s - 1]); }
+export function endlessCfg(n) {
+  const ch = 1 + Math.floor(n / 6) % 4;
+  return { ch, f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035), w: [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)], laundry: ch === 3 ? 1 : 0, birds: ch === 3 ? 1 : 0, flicker: ch === 4 ? 1 : 0 };
+}
