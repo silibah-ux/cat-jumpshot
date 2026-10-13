@@ -19,6 +19,12 @@ npm run build        # dist/cat-jumpshot.html  (아티팩트용 단일 파일) +
 ```
 빌드 도구, 프레임워크, 번들러는 없습니다. 브라우저가 `src/*.js`를 ES 모듈로 바로 읽습니다.
 
+**Node 버전 주의**: `@playwright/test` 1.48.2는 Node 26에서 `npm test`가 아무 출력 없이 멈춥니다(ESM 로더 문제). 테스트는 Node 22로 실행하세요(`.nvmrc`). 이 Mac에서는:
+```bash
+PATH="/opt/homebrew/opt/node@22/bin:$PATH" npm test
+```
+같은 이유로 `npx playwright install chromium`도 압축 풀기에서 멈출 수 있습니다. 그때는 Node 22로 다시 실행하세요.
+
 ## "전체 플로우 테스트해줘"
 사용자가 이렇게 말하면 아래를 순서대로 하고, 결과를 한국어로 짧게 보고합니다.
 1. 처음 한 번만: `npx playwright install chromium`
@@ -47,6 +53,7 @@ npm run build        # dist/cat-jumpshot.html  (아티팩트용 단일 파일) +
 | `tools/build-single.mjs` | 모듈을 한 파일로 합쳐 `dist/`에 출력 |
 | `tests/flow.spec.mjs` | 전체 플로우 테스트 |
 | `reference/cat-jumpshot-artifact.html` | 모듈로 나누기 전, 아티팩트에 올라간 원본 단일 파일 (비교용, 수정하지 않음) |
+| `docs/ARCHITECTURE.md` | 런타임 흐름, 화면 상태, 데이터 형태, 작업별 수정 위치, 정리 후보 |
 
 모듈 순서(의존 방향): util → canvas → config → storage → cats → progress → backgrounds → timeline → effects → audio → main. 새 모듈을 만들면 `tools/build-single.mjs`의 `ORDER`에도 넣어야 합니다. 단일 파일 빌드는 `import` 줄을 지우고 `export`를 떼어 순서대로 붙이므로, 모듈 사이에 같은 최상위 이름을 두지 마세요.
 
@@ -76,3 +83,5 @@ npm run build        # dist/cat-jumpshot.html  (아티팩트용 단일 파일) +
 - 무한 모드 결과에서 성공 컷이 없을 때도 "가장 빨랐던 5컷"이라고 표시됨 (실제로는 마지막 시도 5장)
 - 웹의 ms는 기기·브라우저 터치 지연만큼 높게 나올 수 있음. 판정 감 확인용이며 랭킹 기준이 아님
 - 고양이·배경은 코드로 그린 임시 도트. 2차 리소스가 오면 교체 예정
+- 규칙 숫자 일부가 아직 `src/main.js`에 있음: 별 기준 200/235ms·클리어 3/5컷(`finishStage`), 무한 모드 목숨 3(`startEndless`), 앨범 40장(`wireBest`). config.js로 옮길 후보
+- 챕터 수 4가 `main.js`(`goChapters`, `finishStage`)와 `config.js`(`endlessCfg`)에 하드코딩됨

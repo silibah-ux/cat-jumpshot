@@ -1,0 +1,153 @@
+# 코드 구조 상세 (이어서 개발하기 위한 지도)
+
+`CLAUDE.md`는 규칙과 요약, 이 문서는 "어디를 고치면 무엇이 바뀌는지"를 정리합니다.
+코드 기준일: 커밋 `32bf2bd` (v0.3.0, 2026-10-13).
+
+## 1. 폴더 구조
+
+```
+cat-jumpshot/
+├─ index.html                 화면 마크업. <canvas id="game"> 위에 HUD·오버레이(<section class="ov">)를 겹침
+├─ src/
+│  ├─ util.js         (6줄)   rand, ri, pick, R(사각형 칠하기), $(getElementById)
+│  ├─ canvas.js       (4줄)   #game 캔버스와 2D 컨텍스트 (180×320, 스무딩 끔)
+│  ├─ config.js      (23줄)   ★ 게임 규칙 숫자 전부
+│  ├─ storage.js     (20줄)   localStorage: 진행/설정, 앨범
+│  ├─ cats.js        (94줄)   고양이 팔레트 4종 + 사각형 조합으로 그리는 도트
+│  ├─ progress.js    (11줄)   별 → 해금 판정 함수들
+│  ├─ backgrounds.js (80줄)   챕터 배경 4장을 시작 시 오프스크린 캔버스에 미리 그림
+│  ├─ timeline.js    (53줄)   한 컷의 구간 생성 + 시각 t의 고양이 자세 계산
+│  ├─ effects.js     (76줄)   참새/빨래/가로등, 밤 조명, 뷰파인더, 사진 캡처
+│  ├─ audio.js       (33줄)   Web Audio 합성 효과음
+│  ├─ main.js       (443줄)   상태·루프·플레이 흐름·화면·입력·테스트 훅
+│  └─ styles.css    (168줄)   전체 스타일 (--u = 화면 너비 1%)
+├─ tests/flow.spec.mjs        Playwright 전체 플로우 4개 시나리오 × 2 화면
+├─ tools/serve.mjs            의존성 없는 정적 서버 (:5173)
+├─ tools/build-single.mjs     모듈을 한 파일로 → dist/cat-jumpshot.html, dist/preview.html
+├─ reference/cat-jumpshot-artifact.html   모듈화 전 원본 (수정 금지, 비교용)
+├─ playwright.config.mjs      phone(iPhone 13) / desktop(1280×860), TARGET=single 지원
+└─ (생성물, git 제외) node_modules/ dist/ test-results/ playwright-report/
+```
+
+## 2. 모듈 의존 관계
+
+```
+util ─┬─────────────────────────────────────────────┐
+canvas┼──────────────────────────── effects ────────┤
+config┼── timeline ─────────────────────────────────┤
+      ├── backgrounds                               ├── main
+storage ─┬─ progress ◄─ cats                        │
+         └─ audio ──────────────────────────────────┘
+```
+
+- `main.js`만 DOM 이벤트와 화면 전환을 다룹니다. 나머지는 거의 순수 함수/데이터입니다.
+- `storage.js`의 `save`, `album`은 **모듈 로드 시점에** localStorage에서 읽힙니다. 여러 모듈이 같은 객체를 공유하며 직접 값을 바꿉니다(`save.cat = k; persist()`).
+- `backgrounds.js`의 `BG`도 로드 시점에 미리 그려집니다(`BG[1..4]`, 0번은 null).
+
+## 3. 런타임 흐름
+
+### 3.1 메인 루프 `frame(ts)` (main.js:41)
+매 프레임 순서:
+1. `activeCtx()` — 플레이 중이면 `play.cut`, 메뉴면 데모 컷(`demo`, 메뉴 뒤에서 고양이가 계속 뜀)
+2. 사진이 찍혔거나 일시정지면 정지(frozen) → `updateFx` 생략
+3. `stepCut` — 컷의 구간을 시간에 따라 진행. 점프 구간이 끝날 때까지 안 눌렀으면 `onMiss`
+4. 그리기: 배경 `BG[ch]` → `drawDyn`(빨래·참새) → `drawCat` → `drawPost`(챕터4 밤 조명)
+5. `needCapture`면 **뷰파인더를 그리기 전에** `capture()`로 프레임 영역(FR)을 잘라 사진 생성 → `onCaptured`
+6. `drawFinder` → 셔터 플래시
+
+### 3.2 한 컷의 생애
+```
+newCut()  → makeTimeline(cfg): [idle, (페이크, idle)×n, crouch, jump(480ms), land(900ms)]
+  │          페이크 종류: rise(일어섰다 앉기) / wiggle(엉덩이 흔들기) / tail(꼬리)
+  ▼
+stepCut   → jump 구간에 들어가는 순간 cut.jumpStart = ts
+  ▼
+shutter(t) 입력 시각 t (pointerdown/keydown의 e.timeStamp)
+  ├ jumpStart 없음                     → early (허공 컷)
+  ├ ms = t - jumpStart
+  │   <100 predict | ≤185 legend | ≤240 good | ≤300 butt | <480 out
+  └ 점프 끝까지 안 누름 (stepCut)      → miss
+  ▼
+cut.shot 설정 → 다음 프레임에 capture() → onCaptured
+  ▼
+'cut' 화면: 폴라로이드 FLIP 연출(playReveal), 3초 후 또는 탭(280ms 이후)으로 nextAfterToast
+  ▼
+스테이지: 5컷이면 finishStage / 무한: 목숨 0이면 finishEndless / 아니면 newCut
+```
+- 성공 판정 `isOk`: predict, legend, good, butt
+- 사진 속 자세는 `shotPose(sh)`가 `sh.ms`로 다시 계산합니다(라이브 화면과 별개).
+
+### 3.3 화면 상태 (`screenName`)
+| 값 | 보이는 요소 | 들어오는 함수 |
+| --- | --- | --- |
+| `title` | `#ov-title` | `goTitle()` |
+| `chap` | `#ov-chap` | `goChapters()` |
+| `cats` | `#ov-cats` | `goCats()` |
+| `album` | `#ov-album` (+`#viewer`) | `goAlbum()` |
+| `play` | `#hud`, `#hint` | `newCut()` |
+| `cut` | `#hud`, `#reveal` | `onCaptured()` |
+| `pause` | `#hud`, `#ov-pause` | `pauseGame()` (Esc, 탭 숨김, II 버튼) |
+| `result` | `#ov-result` (innerHTML로 매번 생성) | `finishStage()` / `finishEndless()` |
+
+`setScreen(n)`이 `OVS` 표에 따라 오버레이를 켜고 끕니다. 새 화면을 만들면 `index.html`에 `<section class="ov" id="ov-xxx" hidden>`을 넣고 `OVS`에 등록하세요.
+`resumeGame()`은 컷을 **새로** 시작합니다(일시정지 중 점프 시점을 악용하지 못하게).
+
+## 4. 데이터 형태
+
+```js
+// localStorage 'cat-jumpshot-v1'
+save = { stars: {'1-1': 3, ...}, bestAvg: {'1-1': 182, ...}, endless: {count, avg} | null,
+         cat: 'cheese'|'tux'|'cloud'|'bam', all: bool /*테스트 해금*/, sound: bool, tut: bool /*1-1 안내 봤음*/ }
+
+// localStorage 'cat-jumpshot-album' (최대 40장, 용량 초과 시 오래된 것부터 삭제)
+album = [{ img: 'data:image/png;base64,...' /*192×192*/, ms: number|null, kind, where: '1-1 거실', date: "'26 10 13" }]
+
+// 진행 중 세션
+play = { mode: 'stage', ch, s, cfg, results: [], cut, pauseTs }
+     | { mode: 'endless', count, lives: 3, results: [], ch, cfg, cut, pauseTs }
+cut  = { segs: [{k, d}], i, segStart, jumpStart, shot }
+shot = { kind, ms?, variant?, eyes?, ts }
+results[] = { kind, ms, img, where }
+
+// 스테이지 설정 (config.js STAGES → stageCfg가 w 기본값 [800,1800] 채움)
+cfg = { f: [페이크 최소, 최대], real: 0~1 (페이크가 rise일 확률↑, 웅크림 짧아짐), w: [대기 ms 범위],
+        laundry?: 1, birds?: 1, flicker?: 1 }
+```
+
+## 5. 자주 할 작업별 수정 위치
+
+| 하고 싶은 것 | 고칠 곳 |
+| --- | --- |
+| 판정 구간·점프 시간 변경 | `config.js` `T_*`, `JD` → 기획서 표도 갱신 안내 |
+| 별 기준(200/235ms), 클리어 기준(3/5) | `main.js` `finishStage` (※ 아직 config로 안 빠져 있음) |
+| 스테이지 난이도 | `config.js` `STAGES` |
+| 무한 모드 난이도 곡선 | `config.js` `endlessCfg(n)` |
+| 무한 모드 목숨 | `main.js` `startEndless` (`lives: 3`) |
+| 해금 조건 | `progress.js` (챕터 별 8개), `cats.js` `need` |
+| 새 고양이 | `cats.js` `CATS` + `CAT_ORDER` |
+| 새 챕터 | `config.js` `CH`·`STAGES`, `backgrounds.js` `BG`, `effects.js` `drawDyn/drawPost`의 `ch ===` 분기, `main.js`의 `c <= 4`·`play.ch < 4` 하드코딩 |
+| 새 방해 요소 | `effects.js` `fx`·`updateFx`·`drawDyn`, `config.js` cfg 플래그 |
+| 페이크 동작 추가 | `timeline.js` `makeTimeline`(종류 선택) + `livePose`(자세) |
+| 고양이 자세/점프 포즈 | `cats.js` `buildCat` (stand/jump 모드, `L` 표의 variant) |
+| 효과음 | `audio.js` `sfx` |
+| 결과 화면 문구 | `main.js` `LABEL`, `finishStage`, `finishEndless` |
+| 실제 이미지 리소스로 교체 | `backgrounds.js`(BG를 Image로), `cats.js` `drawCat` — 2차 리소스 도착 후 |
+
+## 6. 분석 중 발견한 점 (수정 후보)
+
+1. **무한 모드 결과 문구** (`main.js:293, 300`) — 성공 컷이 없으면 `play.results.slice(-5)`(마지막 5장)를 보여주는데 문구는 항상 "가장 빨랐던 5컷". CLAUDE.md "알려진 문제"와 같은 건.
+2. **규칙 숫자가 main.js에 남아 있음** — 별 기준 200/235ms, 클리어 3/5컷, 컷 5장, 목숨 3, 앨범 40장(`main.js:192`, `storage.js`에는 없음). "규칙 숫자는 config.js에만" 규칙과 어긋나므로 옮기는 게 좋습니다.
+3. **챕터 수 4 하드코딩** — `goChapters`의 `c <= 4`, `finishStage`의 `play.ch < 4`, `endlessCfg`의 `% 4`. 챕터를 늘릴 때 `CH.length - 1`로 바꾸면 편합니다.
+4. **결과/앨범 HTML을 문자열로 조립** — 현재 데이터는 모두 내부 값이라 안전하지만, 이름 입력 같은 사용자 문자열을 넣게 되면 이스케이프가 필요합니다.
+5. **단일 파일 빌드 제약** — `import`/`export`를 줄 단위 정규식으로 지우므로 여러 줄 import, `export default`, `export { }` 문법을 쓰면 빌드가 깨집니다. 한 줄 `import { ... } from './x.js';`와 `export const/let/function`만 쓰세요.
+
+## 7. 개발 루프
+
+테스트는 Node 22로 실행합니다(Node 26 + Playwright 1.48에서 멈춤, CLAUDE.md 참고). 2026-10-13 기준 `npm test`, `npm run test:single` 모두 8/8 통과.
+
+```bash
+npm run dev          # http://localhost:5173  (?test=1 붙이면 window.__cjs 훅 활성)
+npm test             # 4 시나리오 × phone/desktop, 스크린샷: test-results/screens/
+npm run test:single  # dist 단일 파일로 같은 테스트
+npm run build        # dist/cat-jumpshot.html → claude.ai 아티팩트 업데이트용
+```
