@@ -35,7 +35,26 @@ function stepCut(cut, ts) {
 
 function activeCtx() {
   if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, s: play.mode === 'stage' ? play.s : play.cfg.look, cfg: play.cfg };
-  return { cut: demo, ch: 1, s: 1, cfg: null };
+  const [ch, s] = menuStage();
+  return { cut: demo, ch, s, cfg: null };
+}
+// Menus show the furthest stage the player has opened, so the home screen moves on with progress.
+function menuStage() {
+  for (let c = NCH; c >= 1; c--) for (let s = NST; s >= 1; s--) if (stUnlocked(c, s)) return [c, s];
+  return [1, 1];
+}
+// Stage button picture: the stage background around the photo frame, cached as a data URL.
+const thumbs = {};
+function thumb(c, s) {
+  const k = key(c, s);
+  if (!thumbs[k]) {
+    const t = document.createElement('canvas'); t.width = W; t.height = H; const g = t.getContext('2d');
+    g.drawImage(BG[c][s], 0, 0); drawDyn(g, c, s, 0); drawPost(g, c);
+    const o = document.createElement('canvas'); o.width = o.height = 48; const og = o.getContext('2d'); og.imageSmoothingEnabled = false;
+    og.drawImage(t, 30, 40, 120, 120, 0, 0, 48, 48);
+    thumbs[k] = o.toDataURL();
+  }
+  return thumbs[k];
 }
 
 function frame(ts) {
@@ -355,7 +374,7 @@ function goChapters() {
     let h = '<header><h3><b>' + c + '</b>' + CH[c].name + '</h3><span class="st">★ ' + chStars(c) + '/' + NST * 3 + '</span></header><p>' + (open ? CH[c].line : '챕터 ' + (c - 1) + '에서 별 ' + CH_UNLOCK + '개를 모으면 열려요') + '</p><div class="stgs">';
     for (let s = 1; s <= NST; s++) {
       const st = save.stars[key(c, s)] || 0, un = stUnlocked(c, s);
-      h += '<button class="stg' + (st ? ' clear' : '') + '" data-c="' + c + '" data-s="' + s + '"' + (un ? '' : ' disabled') + ' aria-label="스테이지 ' + c + '-' + s + (st ? ', 별 ' + st + '개' : '') + '">' + c + '-' + s + '<i>' + (st ? '★'.repeat(st) : un ? '·' : '잠김') + '</i></button>';
+      h += '<button class="stg' + (st ? ' clear' : '') + '" data-c="' + c + '" data-s="' + s + '"' + (un ? '' : ' disabled') + (open ? ' style="background-image:linear-gradient(rgba(18,16,14,.42),rgba(18,16,14,.42)),url(' + thumb(c, s) + ')"' : '') + ' aria-label="스테이지 ' + c + '-' + s + (st ? ', 별 ' + st + '개' : '') + '">' + c + '-' + s + '<i>' + (st ? '★'.repeat(st) : un ? '·' : '잠김') + '</i></button>';
     }
     el.innerHTML = h + '</div>';
     list.appendChild(el);

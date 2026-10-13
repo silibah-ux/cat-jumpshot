@@ -51,7 +51,7 @@ storage ─┬─ progress ◄─ cats                        │
 1. `activeCtx()` — 플레이 중이면 `play.cut`, 메뉴면 데모 컷(`demo`, 메뉴 뒤에서 고양이가 계속 뜀)
 2. 사진이 찍혔거나 일시정지면 정지(frozen) → `updateFx` 생략
 3. `stepCut` — 컷의 구간을 시간에 따라 진행. 점프 구간이 끝날 때까지 안 눌렀으면 `onMiss`
-4. 그리기: 배경 `BG[ch][s]` → `drawDyn`(빨래·참새, 빨래는 스테이지별) → `drawCat` → `drawPost`(챕터4 밤 조명). `s`는 스테이지 모드면 `play.s`, 무한 모드면 `play.cfg.look`, 메뉴 데모는 1
+4. 그리기: 배경 `BG[ch][s]` → `drawDyn`(빨래·참새, 빨래는 스테이지별) → `drawCat` → `drawPost`(챕터4 밤 조명). `s`는 스테이지 모드면 `play.s`, 무한 모드면 `play.cfg.look`, 메뉴 화면은 지금까지 열린 가장 먼 스테이지(`menuStage`). 스테이지 선택 버튼에는 그 스테이지 배경의 축소판(`thumb`)이 깔림
 5. `needCapture`면 **뷰파인더를 그리기 전에** `capture()`로 프레임 영역(FR)을 잘라 사진 생성 → `onCaptured`
 6. `drawFinder` → 셔터 플래시
 
