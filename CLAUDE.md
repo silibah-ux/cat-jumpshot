@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # 고양이 점프샷 (Cat JumpShot) — 웹 프로토타입
 
 담 위에서 우물쭈물하던 고양이가 뛰는 순간 셔터를 눌러 점프샷을 찍는 반응속도 게임입니다.
@@ -25,6 +29,17 @@ npm run build        # dist/cat-jumpshot.html  (아티팩트용 단일 파일) +
 PATH="/opt/homebrew/opt/node@22/bin:$PATH" npm test
 ```
 같은 이유로 `npx playwright install chromium`도 압축 풀기에서 멈출 수 있습니다. 그때는 Node 22로 다시 실행하세요.
+
+### 테스트 명령 모음 (모두 Node 22로)
+```bash
+npm test                                        # 모듈 버전(/index.html), phone + desktop 프로젝트
+npm run test:single                             # 빌드 후 dist/preview.html로 같은 테스트 (TARGET=single)
+npx playwright test --project=phone -g "일시정지"   # 시나리오 하나만 (-g는 제목 일부)
+CHROMIUM_PATH=/path/to/chromium npm test       # 이미 있는 Chromium 재사용
+```
+- Playwright가 `tools/serve.mjs`를 5173 포트로 알아서 띄우고, 이미 떠 있으면 그대로 씁니다(`reuseExistingServer`). 개발 서버가 떠 있어도 충돌하지 않습니다.
+- 서버는 모든 네트워크 인터페이스에서 듣기 때문에 같은 와이파이의 폰에서 `http://<Mac IP>:5173`으로 열 수 있습니다(터치 판정 확인용).
+- 린터·포매터는 없습니다.
 
 ## "전체 플로우 테스트해줘"
 사용자가 이렇게 말하면 아래를 순서대로 하고, 결과를 한국어로 짧게 보고합니다.
