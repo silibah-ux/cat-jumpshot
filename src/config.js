@@ -13,21 +13,25 @@ export const CH = [null,
   { name: '베란다', line: '처음 맡는 바깥 공기. 빨래가 펄럭인다.' },
   { name: '지붕', line: '달빛 아래, 동네에서 가장 높은 점프.' }
 ];
-export const NCH = CH.length - 1, NST = 5;     // chapters, stages per chapter
-export const CUTS = 5, CLEAR_OK = 3;           // cuts per stage, successful cuts needed to clear
-export const STAR3 = 200, STAR2 = 235;         // stage average ms for 3 / 2 stars
-export const CH_UNLOCK = 8;                    // stars in the previous chapter that open the next one
-export const LIVES = 3;                        // endless mode: failures allowed
+export const NCH = CH.length - 1, NST = 5;     // places, background looks per place (time of day moves on)
+export const ZONE = 6;                         // successful cuts spent in each place
+export const LAP = ZONE * NCH;                 // one trip through every place (24 cuts); the run then loops as "동네"
+export const LIVES = 3;                        // failures allowed in a run
 export const ALBUM_MAX = 40;                   // photos kept in the album
-export const STAGES = {
-  1: [{ f: [0, 0], real: 0, w: [1300, 2300] }, { f: [0, 1], real: .1, w: [1100, 2200] }, { f: [1, 1], real: .2, w: [1000, 2000] }, { f: [1, 2], real: .3, w: [900, 2000] }, { f: [1, 2], real: .4, w: [900, 1900] }],
-  2: [{ f: [1, 1], real: .4 }, { f: [1, 2], real: .45 }, { f: [1, 2], real: .5 }, { f: [2, 2], real: .55 }, { f: [2, 3], real: .6 }],
-  3: [{ f: [1, 2], real: .55, laundry: 1 }, { f: [1, 2], real: .6, laundry: 1, birds: 1 }, { f: [2, 3], real: .65, laundry: 1, birds: 1 }, { f: [2, 3], real: .7, laundry: 1, birds: 1 }, { f: [2, 3], real: .75, laundry: 1, birds: 1 }],
-  4: [{ f: [2, 3], real: .7 }, { f: [2, 3], real: .75, flicker: 1 }, { f: [2, 3], real: .8, flicker: 1 }, { f: [2, 3], real: .85, flicker: 1 }, { f: [3, 3], real: .9, flicker: 1 }]
-};
-export function stageCfg(ch, s) { return Object.assign({ w: [800, 1800] }, STAGES[ch][s - 1]); }
-export function endlessCfg(n) {
-  const ch = 1 + Math.floor(n / 6) % NCH;
-  return { ch, f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035), w: [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)], laundry: ch === 3 ? 1 : 0, birds: ch === 3 ? 1 : 0, flicker: ch === 4 ? 1 : 0,
-    look: 1 + Math.floor((n % 6) * NST / 6) };  // background stage look: time moves on as the run stays in a chapter
+// The base curve tops out at LAP. From these success counts on, one more pressure is added and stays on.
+export const PRESSURE = { decoy: 24, combo: 30, quick: 36, wide: 42 };
+export const QUICK_CROUCH = .6;                // 'quick': crouch (the jump tell) lasts this much of its usual length
+export const WIDE_WAIT = [300, 2500];          // 'wide': idle range, so the rhythm can't be learned
+export const DECOY_X = 152;                    // 'decoy': a second cat on the landing ledge (top y = GR), facing the jumper
+// Settings for the cut after n successful cuts.
+export function runCfg(n) {
+  const ch = 1 + Math.floor(n / ZONE) % NCH, on = k => n >= PRESSURE[k];
+  return {
+    ch, lap: Math.floor(n / LAP),
+    f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035),
+    w: on('wide') ? WIDE_WAIT : [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)],
+    laundry: ch === 3 ? 1 : 0, birds: ch === 3 || on('combo') ? 1 : 0, flicker: ch === 4 || on('combo') ? 1 : 0,
+    decoy: on('decoy') ? 1 : 0, crouch: on('quick') ? QUICK_CROUCH : 1,
+    look: 1 + Math.floor((n % ZONE) * NST / ZONE)  // background look: time moves on while the run stays in a place
+  };
 }

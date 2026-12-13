@@ -1,6 +1,6 @@
 {
   "name": "cat-jumpshot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "고양이 점프샷 웹 프로토타입: 고양이가 뛰는 순간 셔터를 누르는 반응속도 게임",

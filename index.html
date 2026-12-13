@@ -16,7 +16,7 @@
       <canvas id="game" width="180" height="320" aria-label="고양이 점프샷 게임 화면"></canvas>
 
       <div id="hud" hidden>
-        <div class="lbl" id="hud-lbl"><b>1-1</b>거실</div>
+        <div class="lbl" id="hud-lbl"><b>∞</b>거실</div>
         <div id="film"></div>
         <button class="btn ghost" id="pausebtn" aria-label="일시정지">II</button>
       </div>
@@ -35,28 +35,20 @@
           <p class="tag">뛰는 순간, 셔터를 눌러.</p>
         </div>
         <div class="menu">
-          <button class="btn" id="b-stage">스테이지</button>
-          <button class="btn ghost" id="b-endless">무한 모드</button>
-          <p class="lock" id="endless-lock">챕터 1을 클리어하면 열려요</p>
+          <button class="btn" id="b-start">시작</button>
           <div class="row"><button class="btn ghost" id="b-cats">고양이</button><button class="btn ghost" id="b-album">앨범</button></div>
           <div class="foot">
-            <span id="best-line">무한 모드 기록 없음</span>
+            <span id="best-line">아직 기록이 없어요</span>
             <button class="link" id="b-sound">소리 켜짐</button>
             <button class="link" id="b-unlock">테스트용 전체 해금</button>
           </div>
         </div>
       </section>
 
-      <section class="ov dim" id="ov-chap" hidden>
-        <button class="btn ghost back" data-go="title">← 처음으로</button>
-        <h2>스테이지</h2>
-        <div id="chap-list" style="display:flex;flex-direction:column;gap:calc(var(--u)*3)"></div>
-      </section>
-
       <section class="ov dim" id="ov-cats" hidden>
         <button class="btn ghost back" data-go="title">← 처음으로</button>
         <h2>고양이 고르기</h2>
-        <p class="note">외형만 다르고 실력 차이는 없어요. 챕터를 깨면 그 동네 고양이가 합류해요.</p>
+        <p class="note">외형만 다르고 실력 차이는 없어요. 새 장소에 처음 도착하면 그곳 고양이가 합류해요.</p>
         <div class="cats" id="cat-list"></div>
       </section>
 

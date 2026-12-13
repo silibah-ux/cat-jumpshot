@@ -1,4 +1,4 @@
-import { rand, ri } from './util.js';
+import { rand, ri, pick } from './util.js';
 import { START_X, GL, LAND_X, GR, JD, ARC } from './config.js';
 
 // Cut timeline: idle / fakes / crouch / jump / land, and the cat pose at any moment.
@@ -11,10 +11,20 @@ export function makeTimeline(cfg) {
     segs.push({ k, d: k === 'rise' ? rand(1100, 1500) : k === 'wiggle' ? rand(650, 1250) : rand(800, 1200) });
     segs.push({ k: 'idle', d: rand(cfg.w[0] * .55, cfg.w[1] * .8) });
   }
-  segs.push({ k: 'crouch', d: rand(320, 1150 - 450 * cfg.real) });
+  segs.push({ k: 'crouch', d: rand(320, 1150 - 450 * cfg.real) * (cfg.crouch || 1) });
   segs.push({ k: 'jump', d: JD });
   segs.push({ k: 'land', d: 900 });
   return segs;
+}
+// Decoy: a second cat that fakes and crouches on its own clock but never jumps. livePose() draws it.
+export function makeDecoy() { return { segs: [{ k: 'idle', d: rand(400, 1200) }], i: 0, segStart: null }; }
+export function stepDecoy(dc, ts) {
+  if (dc.segStart == null) dc.segStart = ts;
+  while (ts - dc.segStart >= dc.segs[0].d) {
+    dc.segStart += dc.segs[0].d;
+    const k = dc.segs[0].k === 'idle' ? pick(['rise', 'wiggle', 'tail', 'crouch', 'crouch']) : 'idle';
+    dc.segs = [{ k, d: k === 'idle' ? rand(500, 1500) : k === 'rise' ? rand(1100, 1500) : k === 'crouch' ? rand(350, 900) : rand(650, 1200) }];
+  }
 }
 export const ease = u => u < 0 ? 0 : u > 1 ? 1 : u;
 export function livePose(cut, t) {
