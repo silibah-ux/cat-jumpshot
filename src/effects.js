@@ -14,7 +14,7 @@ export function updateFx(cfg, ch, ts, dt) {
   fx.gust = Math.max(0, fx.gust - dt / 700);
   if (cfg && cfg.flicker && ts > fx.nextFlick) { fx.lampOff = rand(90, 260); fx.nextFlick = ts + rand(900, 2600); }
   fx.lampOff = Math.max(0, fx.lampOff - dt);
-  if (ch !== 3) fx.birds.length = 0;
+  if (!cfg || !cfg.birds) fx.birds.length = 0;
 }
 // Laundry on the balcony line, different washing each stage.
 export const LAUNDRY = [
@@ -42,7 +42,11 @@ export function drawDyn(g, ch, s, t) {
   }
 }
 export function drawPost(g, ch) {
-  if (ch !== 4) return;
+  if (ch !== 4) {
+    // Indoors and on the balcony a flicker (from the combo pressure) is a short power dip.
+    if (fx.lampOff > 0) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#6d6a82'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+    return;
+  }
   g.globalCompositeOperation = 'multiply';
   g.fillStyle = fx.lampOff > 0 ? '#5b5e86' : '#8f92bd';
   g.fillRect(0, 0, W, H);

@@ -37,52 +37,63 @@ async function nextCut(page) {
   await page.waitForFunction(() => window.__cjs.screen !== 'cut', null, { timeout: 5_000 });
 }
 
-test('스테이지 1-1을 끝까지 하고 베스트컷을 앨범에 담는다', async ({ page }) => {
+// One good shot: wait for the real jump, then tap inside the legend/good window.
+async function goodShot(page) {
+  await waitJump(page);
+  await page.waitForTimeout(110);
+  await tapScreen(page);
+  await screenIs(page, 'cut');
+}
+// One fail: tap before the cat jumps (every cut idles for a while first).
+async function earlyShot(page) {
+  await page.waitForTimeout(200);
+  await tapScreen(page);
+  await screenIs(page, 'cut');
+  await expect(page.locator('#rv-info .tier')).toHaveText('허공 컷');
+}
+
+test('한 판을 하고 결과에서 베스트컷을 앨범에 담는다', async ({ page }) => {
   const errors = await open(page);
   await snap(page, '01-title');
 
-  await page.click('#b-stage');
-  await expect(page.locator('#ov-chap')).toBeVisible();
-  await snap(page, '02-chapters');
-  await page.click('.stg[data-c="1"][data-s="1"]');
+  await page.click('#b-start');
   await expect(page.locator('#hud')).toBeVisible();
-  await snap(page, '03-play');
+  await expect(page.locator('#hud-lbl')).toContainText('거실');
+  await snap(page, '02-play');
 
-  for (let i = 0; i < 5; i++) {
-    await waitJump(page);
-    await page.waitForTimeout(110);
-    await tapScreen(page);
-    await screenIs(page, 'cut');
+  for (let i = 0; i < 2; i++) {
+    await goodShot(page);
     await expect(page.locator('#reveal')).toBeVisible();
     await expect(page.locator('#rv-info .ms')).toBeVisible();
-    if (i === 0) { await page.waitForTimeout(700); await snap(page, '04-cut-reveal'); }
+    if (i === 0) { await page.waitForTimeout(700); await snap(page, '03-cut-reveal'); }
     await nextCut(page);
   }
+  for (let i = 0; i < 3; i++) { await earlyShot(page); await nextCut(page); }
 
   await screenIs(page, 'result');
-  await expect(page.locator('#ov-result h2')).toHaveText('클리어!');
-  await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(5);
+  await expect(page.locator('#ov-result .big')).toHaveText('2컷 찍음');
+  await expect(page.locator('#ov-result .eyebrow')).toHaveText('거실까지 갔어요');
+  await expect(page.locator('#ov-result .res-head .note')).toContainText('다음 장소까지 4컷');
+  await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(2);
   await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(1);
-  await snap(page, '05-stage-result');
+  await snap(page, '04-result');
 
-  // Pick a different best cut and keep it.
-  const second = page.locator('#ov-result .grid5 .shot[data-i="1"]');
-  await second.click();
-  await expect(second).toHaveClass(/best/);
+  // Pick the other cut and keep it.
+  const i = await page.locator('#ov-result .grid5 .shot:not(.best)').getAttribute('data-i');
+  await page.click(`#ov-result .grid5 .shot[data-i="${i}"]`);
+  await expect(page.locator(`#ov-result .grid5 .shot[data-i="${i}"]`)).toHaveClass(/best/);
   await page.click('#r-keep');
   await expect(page.locator('#r-msg')).toContainText('앨범에 담았어요');
 
-  // Clearing 1-1 opens 1-2.
-  await page.click('#r-list');
-  await expect(page.locator('.stg[data-c="1"][data-s="2"]')).toBeEnabled();
-  await page.click('#ov-chap [data-go="title"]');
-
+  await page.click('#r-home');
+  await expect(page.locator('#best-line')).toHaveText('최고 기록 2컷 · 거실까지');
   await page.click('#b-album');
   await expect(page.locator('#album-list .shot')).toHaveCount(1);
-  await snap(page, '06-album');
+  await snap(page, '05-album');
   await page.click('#album-list .shot');
   await expect(page.locator('#viewer')).toBeVisible();
-  await snap(page, '07-album-viewer');
+  await expect(page.locator('#viewer .note')).toContainText('거실');
+  await snap(page, '06-album-viewer');
   await page.click('#v-del');
   await page.click('#v-del');
   await expect(page.locator('#album-list .empty')).toBeVisible();
@@ -92,14 +103,8 @@ test('스테이지 1-1을 끝까지 하고 베스트컷을 앨범에 담는다',
 
 test('점프 전에 누르면 허공 컷, 끝까지 안 누르면 놓침', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#b-stage');
-  await page.click('.stg[data-c="1"][data-s="1"]');
-
-  // 1-1 always idles for at least 1.3 s before anything happens.
-  await page.waitForTimeout(300);
-  await tapScreen(page);
-  await screenIs(page, 'cut');
-  await expect(page.locator('#rv-info .tier')).toHaveText('허공 컷');
+  await page.click('#b-start');
+  await earlyShot(page);
   await nextCut(page);
 
   await waitJump(page);
@@ -109,38 +114,81 @@ test('점프 전에 누르면 허공 컷, 끝까지 안 누르면 놓침', async
   expect(errors).toEqual([]);
 });
 
-test('무한 모드는 잠겨 있다가 해금되고, 3번 실패하면 끝난다', async ({ page }) => {
+test('점프 직후 100ms 안에 누르면 예측 샷으로 실패', async ({ page }) => {
   const errors = await open(page);
-  await expect(page.locator('#b-endless')).toBeDisabled();
-  await page.click('#b-unlock');
-  await expect(page.locator('#b-endless')).toBeEnabled();
-  await page.click('#b-endless');
-  await expect(page.locator('#hud')).toBeVisible();
+  await page.click('#b-start');
+  await screenIs(page, 'play');
+  // Press inside the page the moment the jump starts, so test-runner latency can't push it past 100 ms.
+  await page.evaluate(() => new Promise(res => {
+    const tick = () => {
+      if (window.__cjs.jumpStart != null) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); res(); }
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  }));
+  await screenIs(page, 'cut');
+  expect(await page.evaluate(() => window.__cjs.shot.kind)).toBe('predict');
+  await expect(page.locator('#rv-info .tier')).toHaveText('너무 빨랐어요');
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.count])).toEqual([2, 0]);
+  expect(errors).toEqual([]);
+});
 
-  for (let i = 0; i < 3; i++) {
-    await page.waitForTimeout(200);
-    await tapScreen(page);
-    await screenIs(page, 'cut');
-    await expect(page.locator('#rv-info .tier')).toHaveText('허공 컷');
-    await nextCut(page);
-  }
+test('3번 실패하면 판이 끝난다', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  for (let i = 0; i < 3; i++) { await earlyShot(page); await nextCut(page); }
   await screenIs(page, 'result');
   await expect(page.locator('#ov-result .big')).toHaveText('0컷 찍음');
   // No successful cut: the grid shows the last attempts, and the note must say so.
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
   await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
-  await snap(page, '08-endless-result');
+  await snap(page, '07-result-empty');
+  // Failed shots are not marked BEST; keeping one needs a pick first.
+  await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(0);
+  await expect(page.locator('#r-keep')).toBeDisabled();
+  await page.locator('#ov-result .grid5 .shot').first().click();
+  await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(1);
+  await expect(page.locator('#r-keep')).toBeEnabled();
+
+  expect(errors).toEqual([]);
+});
+
+test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건너편 고양이가 나온다', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await page.evaluate(() => window.__cjs.skipTo(5));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hud-lbl')).toContainText('부엌');
+  await expect(page.locator('#hint')).toContainText('부엌 도착');
+  await expect(page.locator('#hint')).toContainText('턱시가 합류했어요');
+  expect(await page.evaluate(() => window.__cjs.save.reach)).toBe(6);
+  await snap(page, '08-new-place');
+
+  await page.evaluate(() => window.__cjs.skipTo(23));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hud-lbl')).toContainText('동네 거실');
+  await expect(page.locator('#hint')).toContainText('건너편 고양이는 뛰지 않아요');
+  expect(await page.evaluate(() => !!window.__cjs.play.cut.decoy)).toBe(true);
+  await page.waitForTimeout(1200);
+  await snap(page, '09-decoy');
+
+  // The new place opens cats on the cats screen; the run itself goes on.
+  await page.click('#pausebtn');
+  await page.click('#p-quit');
+  await page.click('#b-cats');
+  await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });
 
 test('일시정지, 다시 시작, 고양이 고르기', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#b-stage');
-  await page.click('.stg[data-c="1"][data-s="1"]');
+  await page.click('#b-start');
   await page.click('#pausebtn');
   await expect(page.locator('#ov-pause')).toBeVisible();
-  await snap(page, '09-pause');
+  await snap(page, '10-pause');
   await page.click('#p-resume');
   await screenIs(page, 'play');
   await page.click('#pausebtn');
@@ -150,13 +198,61 @@ test('일시정지, 다시 시작, 고양이 고르기', async ({ page }) => {
   await page.click('#b-cats');
   await expect(page.locator('#cat-list .catc')).toHaveCount(4);
   await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(3);
+  await expect(page.locator('#cat-list .catc').nth(1)).toContainText('부엌에 처음 도착하면 합류 (6컷)');
+  await snap(page, '11-cats');
   await page.click('#ov-cats [data-go="title"]');
   await page.click('#b-unlock');
   await page.click('#b-cats');
   await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(0);
   await page.locator('#cat-list .catc').nth(1).click();
   await expect(page.locator('#cat-list .catc').nth(1)).toHaveClass(/sel/);
-  await snap(page, '10-cats');
+
+  expect(errors).toEqual([]);
+});
+
+test('일시정지는 컷을 다시 뽑지 않는다: 점프 전이면 같은 컷을 잇고, 점프 중이면 놓침', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await screenIs(page, 'play');
+  const segs = await page.evaluate(() => JSON.stringify(window.__cjs.play.cut.segs));
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'pause');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'play');
+  expect(await page.evaluate(() => JSON.stringify(window.__cjs.play.cut.segs))).toBe(segs);
+
+  await waitJump(page);
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'pause');
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'cut');
+  await expect(page.locator('#rv-info .tier')).toHaveText('놓쳤어요');
+  await expect(page.locator('#rv-info .tsub')).toHaveText('점프 중에 멈춰서 놓쳤어요');
+  expect(await page.evaluate(() => window.__cjs.play.lives)).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('테스트용 전체 해금은 ?test 없이 열면 보이지 않는다', async ({ page }) => {
+  await page.goto(test.info().config.metadata.page);
+  await expect(page.locator('#ov-title')).toBeVisible();
+  await expect(page.locator('#b-unlock')).toBeHidden();
+});
+
+test('스테이지 시절 저장 데이터: 깬 챕터의 고양이는 남고 별은 지워진다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(pageUrl());
+  await page.evaluate(() => localStorage.setItem('cat-jumpshot-v1', JSON.stringify({ stars: { '1-1': 3, '1-5': 2 }, bestAvg: { '1-1': 180 }, endless: { count: 9, avg: 201 }, cat: 'cheese', all: false, sound: true, tut: true })));
+  await page.reload();
+  await expect(page.locator('#best-line')).toHaveText('최고 기록 9컷 · 부엌까지');
+  const s = await page.evaluate(() => window.__cjs.save);
+  expect(s.stars).toBeUndefined();
+  expect(s.met).toEqual(['tux']);
+  expect(s.reach).toBe(9);
+  await page.click('#b-cats');
+  // tux: kept from chapter 1. cloud and bam still need 12 and 18 cuts.
+  await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(2);
 
   expect(errors).toEqual([]);
 });

@@ -1,11 +1,11 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, NST, CUTS, CLEAR_OK, STAR3, STAR2, CH_UNLOCK, LIVES, ALBUM_MAX, stageCfg, endlessCfg } from './config.js';
+import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
-import { key, chStars, chUnlocked, stUnlocked, endlessOpen, catOpen } from './progress.js';
+import { catNeed, catOpen } from './progress.js';
 import { BG } from './backgrounds.js';
-import { makeTimeline, ease, livePose, shotPose } from './timeline.js';
+import { makeTimeline, makeDecoy, stepDecoy, livePose, shotPose } from './timeline.js';
 import { fx, updateFx, drawDyn, drawPost, drawFinder, STAMP, capture } from './effects.js';
 import { audio, sfx } from './audio.js';
 
@@ -16,6 +16,7 @@ let play = null;         // current session
 let demo = null;         // attract-mode cut on menus
 let needCapture = false;
 let flash = 0, lastTs = 0, toastAt = 0, toastTimer = null;
+const TEST = new URLSearchParams(location.search).has('test');  // ?test: test hook and test-only buttons
 
 function newDemo() { demo = { segs: makeTimeline({ f: [0, 2], real: .4, w: [700, 1500] }), i: 0, segStart: null, jumpStart: null, shot: null, demo: true }; }
 newDemo();
@@ -34,27 +35,9 @@ function stepCut(cut, ts) {
 }
 
 function activeCtx() {
-  if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, s: play.mode === 'stage' ? play.s : play.cfg.look, cfg: play.cfg };
-  const [ch, s] = menuStage();
-  return { cut: demo, ch, s, cfg: null };
-}
-// Menus show the furthest stage the player has opened, so the home screen moves on with progress.
-function menuStage() {
-  for (let c = NCH; c >= 1; c--) for (let s = NST; s >= 1; s--) if (stUnlocked(c, s)) return [c, s];
-  return [1, 1];
-}
-// Stage button picture: the stage background around the photo frame, cached as a data URL.
-const thumbs = {};
-function thumb(c, s) {
-  const k = key(c, s);
-  if (!thumbs[k]) {
-    const t = document.createElement('canvas'); t.width = W; t.height = H; const g = t.getContext('2d');
-    g.drawImage(BG[c][s], 0, 0); drawDyn(g, c, s, 0); drawPost(g, c);
-    const o = document.createElement('canvas'); o.width = o.height = 48; const og = o.getContext('2d'); og.imageSmoothingEnabled = false;
-    og.drawImage(t, 30, 40, 120, 120, 0, 0, 48, 48);
-    thumbs[k] = o.toDataURL();
-  }
-  return thumbs[k];
+  if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, s: play.cfg.look, cfg: play.cfg };
+  const c = runCfg(Math.min(save.reach, LAP - 1));  // menus show the furthest place the player has seen, so home moves on with progress
+  return { cut: demo, ch: c.ch, s: c.look, cfg: null };
 }
 
 function frame(ts) {
@@ -62,13 +45,19 @@ function frame(ts) {
   const a = activeCtx();
   const frozen = !!(a.cut && a.cut.shot) || screenName === 'pause';
   if (!frozen) updateFx(a.cfg, a.ch, ts, dt);
-  if (screenName === 'play') stepCut(play.cut, ts);
-  else if (!play || screenName === 'title' || screenName === 'chap' || screenName === 'cats' || screenName === 'album') stepCut(demo, ts);
+  if (screenName === 'play') { stepCut(play.cut, ts); if (play.cut.decoy) stepDecoy(play.cut.decoy, ts); }
+  else if (!play || screenName === 'title' || screenName === 'cats' || screenName === 'album') stepCut(demo, ts);
 
   const tDraw = a.cut && a.cut.shot ? a.cut.shot.ts : (screenName === 'pause' ? play.pauseTs : ts);
   ctx.drawImage(BG[a.ch][a.s], 0, 0);
   drawDyn(ctx, a.ch, a.s, tDraw);
   const pal = CATS[save.cat] || CATS.cheese;
+  if (a.cut && a.cut.decoy) {
+    // Once the real cat jumps, the decoy hops off to the right so the landing spot stays clear.
+    const fe = a.cut.jumpStart == null ? -1 : tDraw - a.cut.jumpStart;
+    if (fe < 0) { const [dp] = livePose(a.cut.decoy, tDraw); dp.flip = true; drawCat(ctx, DECOY_X, GR, dp, CATS[play.decoyCat], tDraw); }
+    else if (DECOY_X + fe * DECOY_FLEE < W + 40) drawCat(ctx, DECOY_X + fe * DECOY_FLEE, GR - 6 * Math.sin(Math.min(1, fe / 300) * Math.PI), { mode: 'jump', p: .5, eyes: 'wide' }, CATS[play.decoyCat], tDraw);
+  }
   const [pose, x, y] = a.cut.shot ? shotPose(a.cut.shot) : livePose(a.cut, tDraw);
   drawCat(ctx, x, y, pose, pal, tDraw);
   drawPost(ctx, a.ch);
@@ -80,23 +69,45 @@ function frame(ts) {
 
 // ---------- play flow ----------
 function newCut() {
-  if (play.mode === 'endless') { play.cfg = endlessCfg(play.count); play.ch = play.cfg.ch; }
-  play.cut = { segs: makeTimeline(play.cfg), i: 0, segStart: null, jumpStart: null, shot: null };
+  play.cfg = runCfg(play.count); play.ch = play.cfg.ch;
+  if (play.cfg.decoy && !play.decoyCat) {
+    const others = CAT_ORDER.filter(k => k !== save.cat), open = others.filter(catOpen);
+    play.decoyCat = pick(open.length ? open : others);
+  }
+  play.cut = { segs: makeTimeline(play.cfg), i: 0, segStart: null, jumpStart: null, shot: null, decoy: play.cfg.decoy ? makeDecoy() : null };
   setScreen('play');
   updateHud();
+  if (play.news) { showHint(play.news[0], play.news[1]); play.news = null; }
 }
-function startStage(ch, s) {
-  play = { mode: 'stage', ch, s, cfg: stageCfg(ch, s), results: [] };
+function startRun() {
+  play = { count: 0, lives: LIVES, results: [], ch: 1, news: null, decoyCat: null };
   fx.birds.length = 0;
   newCut();
-  if (ch === 1 && s === 1 && !save.tut) showHint('고양이가 뛰는 순간 탭!', '뛰기 전에 누르면 허공만 찍혀요');
-  else showHint('', '');
+  if (!save.tut) showHint('고양이가 뛰는 순간 탭!', '뛰기 전에 누르면 허공만 찍혀요');
+  else showHint('실패 ' + LIVES + '번까지 계속 찍어요', '성공 ' + ZONE + '컷마다 장소가 바뀌어요');
 }
-function startEndless() {
-  play = { mode: 'endless', count: 0, lives: LIVES, results: [], ch: 1 };
-  fx.birds.length = 0;
-  newCut();
-  showHint('실패 ' + LIVES + '번까지 계속 찍어요', '');
+// What the hint says when a run enters a new place or a new pressure starts.
+const PRESSURE_NOTE = {
+  decoy: '건너편 고양이는 뛰지 않아요. 속지 마세요',
+  combo: '방해 요소가 겹쳐 나와요',
+  quick: '뛰기 직전 웅크림이 짧아져요',
+  wide: '기다리는 시간이 들쭉날쭉해져요',
+  more: '페이크가 더 늘어나요'
+};
+const placeName = n => (n >= LAP ? '동네 ' : '') + CH[1 + Math.floor(n / ZONE) % NCH].name;
+const reachLabel = n => (n >= LAP ? '동네' : CH[1 + Math.floor(n / ZONE)].name) + '까지';
+const iGa = w => (w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? '이' : '가';  // Korean subject particle
+function onSuccess() {
+  const before = save.reach;
+  play.count++;
+  const n = play.count;
+  if (n > save.reach) { save.reach = n; persist(); }
+  const joined = CAT_ORDER.find(k => CATS[k].need && catNeed(k) === n && before < n && !save.met.includes(k) && !save.all);
+  const pressure = Object.keys(PRESSURE).find(k => PRESSURE[k] === n);
+  if (n % ZONE === 0) {
+    const first = n === LAP ? '동네 한 바퀴 더 · ' + CH[1].name : placeName(n) + ' 도착';
+    play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : (n < LAP ? CH[1 + Math.floor(n / ZONE)].line : '')];
+  } else if (pressure) play.news = ['조심!', PRESSURE_NOTE[pressure]];
 }
 function shutter(t) {
   if (screenName !== 'play' || !play || !play.cut || play.cut.shot) return;
@@ -118,32 +129,33 @@ function shutter(t) {
   showHint('', '');
   if (!save.tut) { save.tut = true; persist(); }
 }
-function onMiss(cut) { cut.shot = { kind: 'miss', ts: performance.now() }; needCapture = true; }
+function onMiss(cut, paused) { cut.shot = { kind: 'miss', ts: performance.now(), paused: !!paused }; needCapture = true; }
 
 const LABEL = {
   legend: ['전설 컷!', '완벽한 타이밍이에요', 'legend'],
   good: ['좋은 컷', '조금만 더 빨랐다면 전설', ''],
   butt: ['흑역사 컷', '엉덩이는 확실히 찍혔어요', ''],
-  predict: ['예측 샷!', '뛰기도 전에 타이밍을 읽었어요', 'legend'],
+  predict: ['너무 빨랐어요', '뛰는 걸 보기 전에 눌렀어요', 'fail'],
   early: ['허공 컷', '아직 안 뛰었어요. 페이크에 속았어요', 'fail'],
   out: ['프레임 밖', '조금 늦었어요. 꼬리만 남았어요', 'fail'],
   miss: ['놓쳤어요', '벌써 착지해버렸어요', 'fail']
 };
-const isOk = k => k === 'predict' || k === 'legend' || k === 'good' || k === 'butt';
+// 'predict' (under T_PRED after take-off) is faster than a person can react: it is a guess, so it counts as a failure.
+const isOk = k => k === 'legend' || k === 'good' || k === 'butt';
 
 function onCaptured(img) {
   const sh = play.cut.shot, ok = isOk(sh.kind);
-  const where = play.mode === 'stage' ? play.ch + '-' + play.s + ' ' + CH[play.ch].name : '무한 모드 · ' + CH[play.ch].name;
+  const where = placeName(play.count);
   play.results.push({ kind: sh.kind, ms: sh.ms, img, where });
-  if (play.mode === 'endless') { if (ok) play.count++; else play.lives--; }
-  if (sh.kind === 'legend' || sh.kind === 'predict') sfx.legend(); else if (ok) sfx.good(); else sfx.fail();
+  if (ok) onSuccess(); else play.lives--;
+  if (sh.kind === 'legend') sfx.legend(); else if (ok) sfx.good(); else sfx.fail();
   updateHud();
   const L = LABEL[sh.kind];
   $('rv-img').src = img;
   $('rv-img').alt = '찍힌 사진: ' + L[0];
   $('rv-info').innerHTML = '<div class="tier ' + L[2] + '">' + L[0] + '</div>' +
     (sh.ms != null ? '<div class="ms">' + sh.ms + '<small>ms</small></div>' : '') +
-    '<div class="tsub">' + L[1] + '</div><div class="tnext">탭해서 다음 컷</div>';
+    '<div class="tsub">' + (sh.paused ? '점프 중에 멈춰서 놓쳤어요' : L[1]) + '</div><div class="tnext">탭해서 다음 컷</div>';
   setScreen('cut');
   playReveal();
   toastAt = performance.now();
@@ -174,8 +186,7 @@ function nextAfterToast() {
   if (screenName !== 'cut') return;
   clearTimeout(toastTimer);
   $('reveal').hidden = true;
-  if (play.mode === 'stage') { if (play.results.length >= CUTS) finishStage(); else newCut(); }
-  else { if (play.lives <= 0) finishEndless(); else newCut(); }
+  if (play.lives <= 0) finishRun(); else newCut();
 }
 
 
@@ -186,7 +197,7 @@ function refreshSaveButtons() { document.querySelectorAll('[data-dl]').forEach(b
 function bestIndex(list) {
   let bi = -1;
   list.forEach((r, i) => { if (isOk(r.kind) && (bi < 0 || r.ms < list[bi].ms)) bi = i; });
-  return bi < 0 ? 0 : bi;
+  return bi;  // -1 when no cut succeeded: nothing is marked BEST until the player picks one
 }
 function gridHTML(list, sel) {
   return '<div class="grid5" role="radiogroup" aria-label="베스트컷 고르기">' + list.map((r, i) =>
@@ -216,7 +227,8 @@ function wireBest(list) {
     $('r-keep').disabled = true; $('r-keep').textContent = '담았어요';
     sfx.good();
   };
-  $('r-dl').onclick = () => saveToDevice(list[sel], $('r-msg'));
+  $('r-keep').disabled = sel < 0;
+  $('r-dl').onclick = () => { if (sel >= 0) saveToDevice(list[sel], $('r-msg')); };
   refreshSaveButtons();
 }
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
@@ -251,7 +263,7 @@ async function saveToDevice(r, msgEl) {
 function goAlbum() {
   const list = $('album-list');
   $('viewer').hidden = true;
-  if (!album.length) list.innerHTML = '<p class="empty">아직 담은 사진이 없어요.<br>스테이지 결과 화면에서 베스트컷을 골라 담아보세요.</p>';
+  if (!album.length) list.innerHTML = '<p class="empty">아직 담은 사진이 없어요.<br>판이 끝난 뒤 결과 화면에서 베스트컷을 골라 담아보세요.</p>';
   else {
     list.innerHTML = '<div class="album">' + album.map((r, i) => '<button class="shot" data-i="' + i + '"><img alt="' + LABEL[r.kind][0] + '" src="' + r.img + '"><span class="' + (isOk(r.kind) ? '' : 'f') + '">' + (r.ms != null && isOk(r.kind) ? r.ms + 'ms' : LABEL[r.kind][0]) + '</span></button>').join('') + '</div>';
     list.querySelectorAll('.shot').forEach(b => b.onclick = () => { sfx.tap(); openViewer(+b.dataset.i); });
@@ -274,36 +286,7 @@ function openViewer(i) {
   };
   $('v-dl').onclick = () => saveToDevice(r, $('v-msg'));
 }
-function finishStage() {
-  const okR = play.results.filter(r => isOk(r.kind));
-  const cleared = okR.length >= CLEAR_OK;
-  const avg = okR.length ? Math.round(okR.reduce((a, r) => a + r.ms, 0) / okR.length) : null;
-  const stars = !cleared ? 0 : avg <= STAR3 ? 3 : avg <= STAR2 ? 2 : 1;
-  const k = key(play.ch, play.s);
-  const prevStars = save.stars[k] || 0, prevBest = save.bestAvg[k];
-  if (stars > prevStars) save.stars[k] = stars;
-  const newBest = cleared && (prevBest == null || avg < prevBest);
-  if (newBest) save.bestAvg[k] = avg;
-  persist();
-  const hasNext = play.s < NST ? stUnlocked(play.ch, play.s + 1) : (play.ch < NCH && stUnlocked(play.ch + 1, 1));
-  const o = $('ov-result');
-  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + play.ch + '-' + play.s + ' · ' + CH[play.ch].name + '</p>' +
-    '<h2>' + (cleared ? '클리어!' : '아쉽게 실패') + '</h2>' +
-    '<div class="stars" aria-label="별 ' + stars + '개">' + [1, 2, 3].map(i => i <= stars ? '<b>★</b>' : '★').join('') + '</div>' +
-    (newBest && prevBest != null ? '<span class="badge">개인 최고 기록</span>' : '') +
-    '<div class="stat">성공 <em>' + okR.length + '/' + CUTS + '</em>' + (avg != null ? ' · 평균 <em>' + avg + 'ms</em>' : '') + '</div>' +
-    '<p class="note">' + (cleared ? '평균 ' + STAR3 + 'ms 이하면 별 3개, ' + STAR2 + 'ms 이하면 별 2개예요.' : CUTS + '컷 중 ' + CLEAR_OK + '컷 이상 찍으면 클리어예요.') +
-    (save.bestAvg[k] != null ? ' 최고 평균 ' + save.bestAvg[k] + 'ms.' : '') + '</p></div>' +
-    gridHTML(play.results, bestIndex(play.results)) + saveBlockHTML() +
-    '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-list">목록</button><button class="btn ghost" id="r-retry">다시</button>' +
-    (cleared && hasNext ? '<button class="btn" id="r-next">다음</button>' : '') + '</div>';
-  setScreen('result');
-  wireBest(play.results);
-  $('r-list').onclick = () => { sfx.tap(); goChapters(); };
-  $('r-retry').onclick = () => { sfx.tap(); startStage(play.ch, play.s); };
-  if ($('r-next')) $('r-next').onclick = () => { sfx.tap(); if (play.s < NST) startStage(play.ch, play.s + 1); else startStage(play.ch + 1, 1); };
-}
-function finishEndless() {
+function finishRun() {
   const okR = play.results.filter(r => isOk(r.kind));
   const avg = okR.length ? Math.round(okR.reduce((a, r) => a + r.ms, 0) / okR.length) : null;
   const prev = save.endless;
@@ -312,22 +295,23 @@ function finishEndless() {
   const top5 = okR.length ? okR.slice().sort((a, b) => a.ms - b.ms).slice(0, 5) : play.results.slice(-5);
   const shown = okR.length ? '아래는 가장 빨랐던 ' + top5.length + '컷이에요.' : '아래는 마지막으로 찍은 ' + top5.length + '장이에요.';
   const o = $('ov-result');
-  o.innerHTML = '<div class="res-head"><p class="eyebrow">ENDLESS · 동네 모드</p>' +
+  const next = play.count < LAP ? ZONE - play.count % ZONE : 0;
+  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + reachLabel(play.count) + ' 갔어요</p>' +
     '<div class="big">' + play.count + '컷 찍음</div>' +
     (better && play.count > 0 && prev ? '<span class="badge">새 기록</span>' : '') +
     '<div class="stat">' + (avg != null ? '평균 <em>' + avg + 'ms</em>' : '성공한 컷이 없어요') + '</div>' +
     '<p class="note">' + (save.endless ? '내 최고 기록 ' + save.endless.count + '컷' + (save.endless.avg != null ? ' · 평균 ' + save.endless.avg + 'ms' : '') + '. ' : '') +
-    '앱에서는 이 기록이 전체 랭킹에 올라가요. ' + shown + '</p></div>' +
+    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + '앱에서는 이 기록이 전체 랭킹에 올라가요. ' + shown + '</p></div>' +
     gridHTML(top5, bestIndex(top5)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-home">처음으로</button><button class="btn" id="r-again">다시 도전</button></div>';
   setScreen('result');
   wireBest(top5);
   $('r-home').onclick = () => { sfx.tap(); goTitle(); };
-  $('r-again').onclick = () => { sfx.tap(); startEndless(); };
+  $('r-again').onclick = () => { sfx.tap(); startRun(); };
 }
 
 // ---------- UI ----------
-const OVS = { title: 'ov-title', chap: 'ov-chap', cats: 'ov-cats', pause: 'ov-pause', result: 'ov-result', album: 'ov-album' };
+const OVS = { title: 'ov-title', cats: 'ov-cats', pause: 'ov-pause', result: 'ov-result', album: 'ov-album' };
 function setScreen(n) {
   screenName = n;
   for (const k in OVS) $(OVS[k]).hidden = k !== n;
@@ -339,48 +323,17 @@ function setScreen(n) {
 function showHint(a, b) { const h = $('hint'); if (!a) { h.hidden = true; return; } h.innerHTML = a + (b ? '<small>' + b + '</small>' : ''); h.hidden = false; }
 function updateHud() {
   if (!play) return;
-  const f = $('film');
-  if (play.mode === 'stage') {
-    $('hud-lbl').innerHTML = '<b>' + play.ch + '-' + play.s + '</b>' + CH[play.ch].name;
-    let h = '';
-    for (let i = 0; i < CUTS; i++) {
-      const r = play.results[i];
-      if (r) h += isOk(r.kind) ? '<span class="ok"></span>' : '<span class="bad">×</span>';
-      else h += '<span class="' + (i === play.results.length ? 'cur' : '') + '"></span>';
-    }
-    f.innerHTML = h;
-  } else {
-    $('hud-lbl').innerHTML = '<b>∞</b>' + CH[play.ch].name;
-    let h = '<span class="cnt">' + play.count + '</span>';
-    for (let i = 0; i < LIVES; i++) h += i < play.lives ? '<span class="ok"></span>' : '<span class="bad">×</span>';
-    f.innerHTML = h;
-  }
+  $('hud-lbl').innerHTML = '<b>∞</b>' + placeName(play.count);
+  let h = '<span class="cnt">' + play.count + '</span>';
+  for (let i = 0; i < LIVES; i++) h += i < play.lives ? '<span class="ok"></span>' : '<span class="bad">×</span>';
+  $('film').innerHTML = h;
 }
 function goTitle() {
   play = null; newDemo(); setScreen('title');
-  $('b-endless').disabled = !endlessOpen();
-  $('endless-lock').hidden = endlessOpen();
-  $('best-line').textContent = save.endless ? '무한 모드 최고 ' + save.endless.count + '컷' : '무한 모드 기록 없음';
+  $('best-line').textContent = save.endless ? '최고 기록 ' + save.endless.count + '컷 · ' + reachLabel(save.endless.count) : '아직 기록이 없어요';
   $('b-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐';
+  $('b-unlock').hidden = !TEST && !save.all;  // test helper: shown with ?test, or while it is on so it can be turned off
   $('b-unlock').textContent = save.all ? '테스트용 해금 끄기' : '테스트용 전체 해금';
-}
-function goChapters() {
-  play = null; newDemo();
-  const list = $('chap-list'); list.innerHTML = '';
-  for (let c = 1; c <= NCH; c++) {
-    const open = chUnlocked(c);
-    const el = document.createElement('div');
-    el.className = 'chap' + (open ? '' : ' locked');
-    let h = '<header><h3><b>' + c + '</b>' + CH[c].name + '</h3><span class="st">★ ' + chStars(c) + '/' + NST * 3 + '</span></header><p>' + (open ? CH[c].line : '챕터 ' + (c - 1) + '에서 별 ' + CH_UNLOCK + '개를 모으면 열려요') + '</p><div class="stgs">';
-    for (let s = 1; s <= NST; s++) {
-      const st = save.stars[key(c, s)] || 0, un = stUnlocked(c, s);
-      h += '<button class="stg' + (st ? ' clear' : '') + '" data-c="' + c + '" data-s="' + s + '"' + (un ? '' : ' disabled') + (open ? ' style="background-image:linear-gradient(rgba(18,16,14,.42),rgba(18,16,14,.42)),url(' + thumb(c, s) + ')"' : '') + ' aria-label="스테이지 ' + c + '-' + s + (st ? ', 별 ' + st + '개' : '') + '">' + c + '-' + s + '<i>' + (st ? '★'.repeat(st) : un ? '·' : '잠김') + '</i></button>';
-    }
-    el.innerHTML = h + '</div>';
-    list.appendChild(el);
-  }
-  list.querySelectorAll('.stg').forEach(b => b.onclick = () => { sfx.tap(); startStage(+b.dataset.c, +b.dataset.s); });
-  setScreen('chap');
 }
 function goCats() {
   const list = $('cat-list'); list.innerHTML = '';
@@ -391,7 +344,7 @@ function goCats() {
     const pc = document.createElement('canvas'); pc.width = 48; pc.height = 34;
     const g = pc.getContext('2d'); drawCat(g, 20, 30, { mode: 'stand', eyes: 'open', tail: .2 }, c, 0);
     b.appendChild(pc);
-    b.insertAdjacentHTML('beforeend', '<b>' + c.name + '</b><span>' + (open ? c.desc : '챕터 ' + c.need + ' 클리어 시 합류') + '</span>');
+    b.insertAdjacentHTML('beforeend', '<b>' + c.name + '</b><span>' + (open ? c.desc : CH[c.need + 1].name + '에 처음 도착하면 합류 (' + catNeed(k) + '컷)') + '</span>');
     b.onclick = () => { sfx.tap(); save.cat = k; persist(); goCats(); };
     list.appendChild(b);
   }
@@ -403,9 +356,16 @@ function pauseGame() {
   $('p-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐';
   setScreen('pause');
 }
+// Resume the same cut where it stopped. Pausing mid-jump counts as a miss, so pausing can't re-roll a cut.
 function resumeGame() {
   if (screenName !== 'pause') return;
-  newCut();
+  const cut = play.cut, gap = performance.now() - play.pauseTs;
+  if (cut.segStart != null) cut.segStart += gap;
+  if (cut.decoy && cut.decoy.segStart != null) cut.decoy.segStart += gap;
+  setScreen('play');
+  if (cut.jumpStart == null || cut.shot) return;
+  if (cut.segs[cut.i].k === 'jump') { const now = performance.now(); cut.i++; cut.segStart = now; cut.jumpStart = now - JD; onMiss(cut, true); }
+  else cut.jumpStart += gap;
 }
 
 // events
@@ -425,11 +385,10 @@ window.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 $('pausebtn').onclick = () => { sfx.tap(); pauseGame(); };
 $('p-resume').onclick = () => { sfx.tap(); resumeGame(); };
-$('p-restart').onclick = () => { sfx.tap(); if (play.mode === 'stage') startStage(play.ch, play.s); else startEndless(); };
+$('p-restart').onclick = () => { sfx.tap(); startRun(); };
 $('p-quit').onclick = () => { sfx.tap(); goTitle(); };
 $('p-sound').onclick = () => { save.sound = !save.sound; persist(); $('p-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐'; };
-$('b-stage').onclick = () => { sfx.tap(); goChapters(); };
-$('b-endless').onclick = () => { sfx.tap(); if (endlessOpen()) startEndless(); };
+$('b-start').onclick = () => { sfx.tap(); startRun(); };
 $('b-cats').onclick = () => { sfx.tap(); goCats(); };
 $('b-album').onclick = () => { sfx.tap(); goAlbum(); };
 $('b-sound').onclick = () => { save.sound = !save.sound; persist(); goTitle(); sfx.tap(); };
@@ -452,12 +411,15 @@ if (document.fonts && document.fonts.load) document.fonts.load('700 13px Silkscr
 requestAnimationFrame(frame);
 
 // Test hook: only with ?test in the URL. Lets the flow tests wait for the real jump instead of guessing.
-if (new URLSearchParams(location.search).has('test')) {
+if (TEST) {
   window.__cjs = {
     get screen() { return screenName; },
     get jumpStart() { return play && play.cut ? play.cut.jumpStart : null; },
     get shot() { return play && play.cut ? play.cut.shot : null; },
     get play() { return play; },
-    get album() { return album; }
+    get album() { return album; },
+    get save() { return save; },
+    // Jump ahead in the current run (tests only): the next success counts as cut n + 1.
+    skipTo(n) { if (play) play.count = n; }
   };
 }

@@ -6,6 +6,7 @@ export const CATS = {
   bam:    { name: '밤이', desc: '지붕 위의 그림자', body: '#24222c', stripe: null, belly: '#24222c', line: '#07060a', eye: '#f2d14b', pupil: true, dark: true, nose: '#8a5363', paw: '#24222c', need: 3 }
 };
 export const CAT_ORDER = ['cheese', 'tux', 'cloud', 'bam'];
+// need = places a run must pass before the cat joins (tux joins on reaching the 2nd place, 부엌).
 
 export function colorOf(k, p) {
   switch (k) {
@@ -85,10 +86,12 @@ export function buildCat(pose, pal, t) {
   return out;
 }
 
+// pose.flip draws the cat facing left (the decoy on the landing ledge).
 export function drawCat(g, ox, oy, pose, pal, t) {
   const parts = buildCat(pose, pal, t);
   ox = Math.round(ox); oy = Math.round(oy);
+  const X = q => Math.round(ox + (pose.flip ? -q[0] - q[2] : q[0]));
   g.fillStyle = pal.line;
-  for (const q of parts) if (q[5] !== 0) g.fillRect(Math.round(ox + q[0]) - 1, Math.round(oy + q[1]) - 1, q[2] + 2, q[3] + 2);
-  for (const q of parts) { g.fillStyle = colorOf(q[4], pal); g.fillRect(Math.round(ox + q[0]), Math.round(oy + q[1]), q[2], q[3]); }
+  for (const q of parts) if (q[5] !== 0) g.fillRect(X(q) - 1, Math.round(oy + q[1]) - 1, q[2] + 2, q[3] + 2);
+  for (const q of parts) { g.fillStyle = colorOf(q[4], pal); g.fillRect(X(q), Math.round(oy + q[1]), q[2], q[3]); }
 }
