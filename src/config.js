@@ -19,16 +19,20 @@ export const LAP = ZONE * NCH;                 // one trip through every place (
 export const LIVES = 3;                        // failures allowed in a run
 export const ALBUM_MAX = 40;                   // photos kept in the album
 // The base curve tops out at LAP. From these success counts on, one more pressure is added and stays on.
-export const PRESSURE = { decoy: 24, combo: 30, quick: 36, wide: 42 };
+export const PRESSURE = { decoy: 24, combo: 30, quick: 36, wide: 42, more: 48 };
+// Fakes per cut: the count stays a random range so counting fakes never tells which crouch is real.
+export const FAKES = { min: 1, max: 3, extraMax: 3 };   // 'more': max +1 at 48, then +1 per lap (24 cuts), up to max + extraMax
 export const QUICK_CROUCH = .6;                // 'quick': crouch (the jump tell) lasts this much of its usual length
+export const CROUCH_MIN = 260;                 // crouch never shorter than this (ms): the crouch pose itself takes 200 ms
 export const WIDE_WAIT = [300, 2500];          // 'wide': idle range, so the rhythm can't be learned
 export const DECOY_X = 152;                    // 'decoy': a second cat on the landing ledge (top y = GR), facing the jumper
+export const DECOY_FLEE = .16;                 // when the real cat jumps, the decoy hops off to the right at this speed (px/ms) to clear the landing spot
 // Settings for the cut after n successful cuts.
 export function runCfg(n) {
   const ch = 1 + Math.floor(n / ZONE) % NCH, on = k => n >= PRESSURE[k];
   return {
     ch, lap: Math.floor(n / LAP),
-    f: [Math.min(3, Math.floor(n / 6)), Math.min(3, 1 + Math.floor(n / 4))], real: Math.min(.9, .15 + n * .035),
+    f: [Math.min(FAKES.min, Math.floor(n / 6)), Math.min(FAKES.max, 1 + Math.floor(n / 4)) + (on('more') ? Math.min(FAKES.extraMax, 1 + Math.floor((n - PRESSURE.more) / LAP)) : 0)], real: Math.min(.9, .15 + n * .035),
     w: on('wide') ? WIDE_WAIT : [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)],
     laundry: ch === 3 ? 1 : 0, birds: ch === 3 || on('combo') ? 1 : 0, flicker: ch === 4 || on('combo') ? 1 : 0,
     decoy: on('decoy') ? 1 : 0, crouch: on('quick') ? QUICK_CROUCH : 1,

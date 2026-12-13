@@ -1,6 +1,6 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, DECOY_X, runCfg } from './config.js';
+import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
 import { catNeed, catOpen } from './progress.js';
@@ -16,6 +16,7 @@ let play = null;         // current session
 let demo = null;         // attract-mode cut on menus
 let needCapture = false;
 let flash = 0, lastTs = 0, toastAt = 0, toastTimer = null;
+const TEST = new URLSearchParams(location.search).has('test');  // ?test: test hook and test-only buttons
 
 function newDemo() { demo = { segs: makeTimeline({ f: [0, 2], real: .4, w: [700, 1500] }), i: 0, segStart: null, jumpStart: null, shot: null, demo: true }; }
 newDemo();
@@ -51,7 +52,12 @@ function frame(ts) {
   ctx.drawImage(BG[a.ch][a.s], 0, 0);
   drawDyn(ctx, a.ch, a.s, tDraw);
   const pal = CATS[save.cat] || CATS.cheese;
-  if (a.cut && a.cut.decoy) { const [dp] = livePose(a.cut.decoy, tDraw); dp.flip = true; drawCat(ctx, DECOY_X, GR, dp, CATS[play.decoyCat], tDraw); }
+  if (a.cut && a.cut.decoy) {
+    // Once the real cat jumps, the decoy hops off to the right so the landing spot stays clear.
+    const fe = a.cut.jumpStart == null ? -1 : tDraw - a.cut.jumpStart;
+    if (fe < 0) { const [dp] = livePose(a.cut.decoy, tDraw); dp.flip = true; drawCat(ctx, DECOY_X, GR, dp, CATS[play.decoyCat], tDraw); }
+    else if (DECOY_X + fe * DECOY_FLEE < W + 40) drawCat(ctx, DECOY_X + fe * DECOY_FLEE, GR - 6 * Math.sin(Math.min(1, fe / 300) * Math.PI), { mode: 'jump', p: .5, eyes: 'wide' }, CATS[play.decoyCat], tDraw);
+  }
   const [pose, x, y] = a.cut.shot ? shotPose(a.cut.shot) : livePose(a.cut, tDraw);
   drawCat(ctx, x, y, pose, pal, tDraw);
   drawPost(ctx, a.ch);
@@ -64,14 +70,17 @@ function frame(ts) {
 // ---------- play flow ----------
 function newCut() {
   play.cfg = runCfg(play.count); play.ch = play.cfg.ch;
+  if (play.cfg.decoy && !play.decoyCat) {
+    const others = CAT_ORDER.filter(k => k !== save.cat), open = others.filter(catOpen);
+    play.decoyCat = pick(open.length ? open : others);
+  }
   play.cut = { segs: makeTimeline(play.cfg), i: 0, segStart: null, jumpStart: null, shot: null, decoy: play.cfg.decoy ? makeDecoy() : null };
   setScreen('play');
   updateHud();
   if (play.news) { showHint(play.news[0], play.news[1]); play.news = null; }
 }
 function startRun() {
-  const others = CAT_ORDER.filter(k => k !== save.cat);
-  play = { count: 0, lives: LIVES, results: [], ch: 1, news: null, decoyCat: pick(others) };
+  play = { count: 0, lives: LIVES, results: [], ch: 1, news: null, decoyCat: null };
   fx.birds.length = 0;
   newCut();
   if (!save.tut) showHint('고양이가 뛰는 순간 탭!', '뛰기 전에 누르면 허공만 찍혀요');
@@ -82,7 +91,8 @@ const PRESSURE_NOTE = {
   decoy: '건너편 고양이는 뛰지 않아요. 속지 마세요',
   combo: '방해 요소가 겹쳐 나와요',
   quick: '뛰기 직전 웅크림이 짧아져요',
-  wide: '기다리는 시간이 들쭉날쭉해져요'
+  wide: '기다리는 시간이 들쭉날쭉해져요',
+  more: '페이크가 더 늘어나요'
 };
 const placeName = n => (n >= LAP ? '동네 ' : '') + CH[1 + Math.floor(n / ZONE) % NCH].name;
 const reachLabel = n => (n >= LAP ? '동네' : CH[1 + Math.floor(n / ZONE)].name) + '까지';
@@ -119,7 +129,7 @@ function shutter(t) {
   showHint('', '');
   if (!save.tut) { save.tut = true; persist(); }
 }
-function onMiss(cut) { cut.shot = { kind: 'miss', ts: performance.now() }; needCapture = true; }
+function onMiss(cut, paused) { cut.shot = { kind: 'miss', ts: performance.now(), paused: !!paused }; needCapture = true; }
 
 const LABEL = {
   legend: ['전설 컷!', '완벽한 타이밍이에요', 'legend'],
@@ -144,7 +154,7 @@ function onCaptured(img) {
   $('rv-img').alt = '찍힌 사진: ' + L[0];
   $('rv-info').innerHTML = '<div class="tier ' + L[2] + '">' + L[0] + '</div>' +
     (sh.ms != null ? '<div class="ms">' + sh.ms + '<small>ms</small></div>' : '') +
-    '<div class="tsub">' + L[1] + '</div><div class="tnext">탭해서 다음 컷</div>';
+    '<div class="tsub">' + (sh.paused ? '점프 중에 멈춰서 놓쳤어요' : L[1]) + '</div><div class="tnext">탭해서 다음 컷</div>';
   setScreen('cut');
   playReveal();
   toastAt = performance.now();
@@ -320,6 +330,7 @@ function goTitle() {
   play = null; newDemo(); setScreen('title');
   $('best-line').textContent = save.endless ? '최고 기록 ' + save.endless.count + '컷 · ' + reachLabel(save.endless.count) : '아직 기록이 없어요';
   $('b-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐';
+  $('b-unlock').hidden = !TEST && !save.all;  // test helper: shown with ?test, or while it is on so it can be turned off
   $('b-unlock').textContent = save.all ? '테스트용 해금 끄기' : '테스트용 전체 해금';
 }
 function goCats() {
@@ -343,9 +354,16 @@ function pauseGame() {
   $('p-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐';
   setScreen('pause');
 }
+// Resume the same cut where it stopped. Pausing mid-jump counts as a miss, so pausing can't re-roll a cut.
 function resumeGame() {
   if (screenName !== 'pause') return;
-  newCut();
+  const cut = play.cut, gap = performance.now() - play.pauseTs;
+  if (cut.segStart != null) cut.segStart += gap;
+  if (cut.decoy && cut.decoy.segStart != null) cut.decoy.segStart += gap;
+  setScreen('play');
+  if (cut.jumpStart == null || cut.shot) return;
+  if (cut.segs[cut.i].k === 'jump') { const now = performance.now(); cut.i++; cut.segStart = now; cut.jumpStart = now - JD; onMiss(cut, true); }
+  else cut.jumpStart += gap;
 }
 
 // events
@@ -391,7 +409,7 @@ if (document.fonts && document.fonts.load) document.fonts.load('700 13px Silkscr
 requestAnimationFrame(frame);
 
 // Test hook: only with ?test in the URL. Lets the flow tests wait for the real jump instead of guessing.
-if (new URLSearchParams(location.search).has('test')) {
+if (TEST) {
   window.__cjs = {
     get screen() { return screenName; },
     get jumpStart() { return play && play.cut ? play.cut.jumpStart : null; },

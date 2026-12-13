@@ -185,6 +185,35 @@ test('일시정지, 다시 시작, 고양이 고르기', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('일시정지는 컷을 다시 뽑지 않는다: 점프 전이면 같은 컷을 잇고, 점프 중이면 놓침', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await screenIs(page, 'play');
+  const segs = await page.evaluate(() => JSON.stringify(window.__cjs.play.cut.segs));
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'pause');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'play');
+  expect(await page.evaluate(() => JSON.stringify(window.__cjs.play.cut.segs))).toBe(segs);
+
+  await waitJump(page);
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'pause');
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'cut');
+  await expect(page.locator('#rv-info .tier')).toHaveText('놓쳤어요');
+  await expect(page.locator('#rv-info .tsub')).toHaveText('점프 중에 멈춰서 놓쳤어요');
+  expect(await page.evaluate(() => window.__cjs.play.lives)).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('테스트용 전체 해금은 ?test 없이 열면 보이지 않는다', async ({ page }) => {
+  await page.goto(test.info().config.metadata.page);
+  await expect(page.locator('#ov-title')).toBeVisible();
+  await expect(page.locator('#b-unlock')).toBeHidden();
+});
+
 test('스테이지 시절 저장 데이터: 깬 챕터의 고양이는 남고 별은 지워진다', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
