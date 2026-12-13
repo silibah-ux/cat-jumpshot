@@ -203,6 +203,7 @@ test('일시정지는 컷을 다시 뽑지 않는다: 점프 전이면 같은 �
   await page.keyboard.press('Escape');
   await screenIs(page, 'cut');
   await expect(page.locator('#rv-info .tier')).toHaveText('놓쳤어요');
+  await expect(page.locator('#rv-info .tsub')).toHaveText('점프 중에 멈춰서 놓쳤어요');
   expect(await page.evaluate(() => window.__cjs.play.lives)).toBe(2);
   expect(errors).toEqual([]);
 });

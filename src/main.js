@@ -129,7 +129,7 @@ function shutter(t) {
   showHint('', '');
   if (!save.tut) { save.tut = true; persist(); }
 }
-function onMiss(cut) { cut.shot = { kind: 'miss', ts: performance.now() }; needCapture = true; }
+function onMiss(cut, paused) { cut.shot = { kind: 'miss', ts: performance.now(), paused: !!paused }; needCapture = true; }
 
 const LABEL = {
   legend: ['전설 컷!', '완벽한 타이밍이에요', 'legend'],
@@ -154,7 +154,7 @@ function onCaptured(img) {
   $('rv-img').alt = '찍힌 사진: ' + L[0];
   $('rv-info').innerHTML = '<div class="tier ' + L[2] + '">' + L[0] + '</div>' +
     (sh.ms != null ? '<div class="ms">' + sh.ms + '<small>ms</small></div>' : '') +
-    '<div class="tsub">' + L[1] + '</div><div class="tnext">탭해서 다음 컷</div>';
+    '<div class="tsub">' + (sh.paused ? '점프 중에 멈춰서 놓쳤어요' : L[1]) + '</div><div class="tnext">탭해서 다음 컷</div>';
   setScreen('cut');
   playReveal();
   toastAt = performance.now();
@@ -362,7 +362,7 @@ function resumeGame() {
   if (cut.decoy && cut.decoy.segStart != null) cut.decoy.segStart += gap;
   setScreen('play');
   if (cut.jumpStart == null || cut.shot) return;
-  if (cut.segs[cut.i].k === 'jump') { const now = performance.now(); cut.i++; cut.segStart = now; cut.jumpStart = now - JD; onMiss(cut); }
+  if (cut.segs[cut.i].k === 'jump') { const now = performance.now(); cut.i++; cut.segStart = now; cut.jumpStart = now - JD; onMiss(cut, true); }
   else cut.jumpStart += gap;
 }
 
