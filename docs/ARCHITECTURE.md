@@ -74,7 +74,7 @@ cut.shot 설정 → 다음 프레임에 capture() → onCaptured
   ▼
 목숨 0이면 finishRun / 아니면 newCut (성공이면 onSuccess가 장소 도착·합류·압박 요소 안내를 play.news에 담아 다음 컷 시작 때 보여줌)
 ```
-- 성공 판정 `isOk`: predict, legend, good, butt
+- 성공 판정 `isOk`: legend, good, butt (predict는 100ms 미만 찍어두기로 보고 실패)
 - 사진 속 자세는 `shotPose(sh)`가 `sh.ms`로 다시 계산합니다(라이브 화면과 별개).
 
 ### 3.3 화면 상태 (`screenName`)

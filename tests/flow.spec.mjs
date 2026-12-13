@@ -114,6 +114,25 @@ test('점프 전에 누르면 허공 컷, 끝까지 안 누르면 놓침', async
   expect(errors).toEqual([]);
 });
 
+test('점프 직후 100ms 안에 누르면 예측 샷으로 실패', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await screenIs(page, 'play');
+  // Press inside the page the moment the jump starts, so test-runner latency can't push it past 100 ms.
+  await page.evaluate(() => new Promise(res => {
+    const tick = () => {
+      if (window.__cjs.jumpStart != null) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); res(); }
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  }));
+  await screenIs(page, 'cut');
+  expect(await page.evaluate(() => window.__cjs.shot.kind)).toBe('predict');
+  await expect(page.locator('#rv-info .tier')).toHaveText('너무 빨랐어요');
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.count])).toEqual([2, 0]);
+  expect(errors).toEqual([]);
+});
+
 test('3번 실패하면 판이 끝난다', async ({ page }) => {
   const errors = await open(page);
   await page.click('#b-start');

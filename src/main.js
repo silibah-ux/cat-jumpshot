@@ -135,19 +135,20 @@ const LABEL = {
   legend: ['전설 컷!', '완벽한 타이밍이에요', 'legend'],
   good: ['좋은 컷', '조금만 더 빨랐다면 전설', ''],
   butt: ['흑역사 컷', '엉덩이는 확실히 찍혔어요', ''],
-  predict: ['예측 샷!', '뛰기도 전에 타이밍을 읽었어요', 'legend'],
+  predict: ['너무 빨랐어요', '뛰는 걸 보기 전에 눌렀어요', 'fail'],
   early: ['허공 컷', '아직 안 뛰었어요. 페이크에 속았어요', 'fail'],
   out: ['프레임 밖', '조금 늦었어요. 꼬리만 남았어요', 'fail'],
   miss: ['놓쳤어요', '벌써 착지해버렸어요', 'fail']
 };
-const isOk = k => k === 'predict' || k === 'legend' || k === 'good' || k === 'butt';
+// 'predict' (under T_PRED after take-off) is faster than a person can react: it is a guess, so it counts as a failure.
+const isOk = k => k === 'legend' || k === 'good' || k === 'butt';
 
 function onCaptured(img) {
   const sh = play.cut.shot, ok = isOk(sh.kind);
   const where = placeName(play.count);
   play.results.push({ kind: sh.kind, ms: sh.ms, img, where });
   if (ok) onSuccess(); else play.lives--;
-  if (sh.kind === 'legend' || sh.kind === 'predict') sfx.legend(); else if (ok) sfx.good(); else sfx.fail();
+  if (sh.kind === 'legend') sfx.legend(); else if (ok) sfx.good(); else sfx.fail();
   updateHud();
   const L = LABEL[sh.kind];
   $('rv-img').src = img;
