@@ -90,7 +90,7 @@ cut.shot 설정 → 다음 프레임에 capture() → onCaptured
 | `result` | `#ov-result` (innerHTML로 매번 생성) | `finishStage()` / `finishEndless()` |
 
 `setScreen(n)`이 `OVS` 표에 따라 오버레이를 켜고 끕니다. 새 화면을 만들면 `index.html`에 `<section class="ov" id="ov-xxx" hidden>`을 넣고 `OVS`에 등록하세요.
-`resumeGame()`은 컷을 **새로** 시작합니다(일시정지 중 점프 시점을 악용하지 못하게).
+`resumeGame()`은 멈춘 시간만큼 컷 시각을 밀어 **같은 컷을 이어** 갑니다. 점프 중에 멈췄다면 놓침으로 처리해 일시정지로 컷을 다시 뽑을 수 없게 합니다.
 
 ## 4. 데이터 형태
 
@@ -123,7 +123,7 @@ cfg = { ch, lap, look, f: [페이크 최소, 최대], real: 0~1 (페이크가 ri
 | 사진 프레임 위치 | `config.js` `FR` + 고양이 궤적(`START_X`, `GL`, `LAND_X`, `GR`, `JD`, `ARC`) + `backgrounds.js` 발판 + `effects.js` 가로등. 고양이와 프레임의 상대 위치가 바뀌면 사진이 판정과 어긋남 |
 | 장소당 컷 수 | `config.js` `ZONE` (`LAP`, 고양이 합류 컷 수, 화면 문구가 따라감) |
 | 난이도 곡선 | `config.js` `runCfg(n)` |
-| 압박 요소 시작 컷·세기 | `config.js` `PRESSURE`, `QUICK_CROUCH`, `WIDE_WAIT`, `DECOY_X`. 안내 문구는 `main.js` `PRESSURE_NOTE` |
+| 압박 요소 시작 컷·세기 | `config.js` `PRESSURE`, `QUICK_CROUCH`, `WIDE_WAIT`, `DECOY_X`, `DECOY_FLEE`, `FAKES`, `CROUCH_MIN`. 안내 문구는 `main.js` `PRESSURE_NOTE` |
 | 목숨 | `config.js` `LIVES` |
 | 해금 조건 | `progress.js` `catNeed`·`catOpen`, 고양이는 `cats.js` `need`(지나야 하는 장소 수) |
 | 새 고양이 | `cats.js` `CATS` + `CAT_ORDER` |
