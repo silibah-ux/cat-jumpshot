@@ -143,6 +143,12 @@ test('3번 실패하면 판이 끝난다', async ({ page }) => {
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
   await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
   await snap(page, '07-result-empty');
+  // Failed shots are not marked BEST; keeping one needs a pick first.
+  await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(0);
+  await expect(page.locator('#r-keep')).toBeDisabled();
+  await page.locator('#ov-result .grid5 .shot').first().click();
+  await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(1);
+  await expect(page.locator('#r-keep')).toBeEnabled();
 
   expect(errors).toEqual([]);
 });

@@ -197,7 +197,7 @@ function refreshSaveButtons() { document.querySelectorAll('[data-dl]').forEach(b
 function bestIndex(list) {
   let bi = -1;
   list.forEach((r, i) => { if (isOk(r.kind) && (bi < 0 || r.ms < list[bi].ms)) bi = i; });
-  return bi < 0 ? 0 : bi;
+  return bi;  // -1 when no cut succeeded: nothing is marked BEST until the player picks one
 }
 function gridHTML(list, sel) {
   return '<div class="grid5" role="radiogroup" aria-label="베스트컷 고르기">' + list.map((r, i) =>
@@ -227,7 +227,8 @@ function wireBest(list) {
     $('r-keep').disabled = true; $('r-keep').textContent = '담았어요';
     sfx.good();
   };
-  $('r-dl').onclick = () => saveToDevice(list[sel], $('r-msg'));
+  $('r-keep').disabled = sel < 0;
+  $('r-dl').onclick = () => { if (sel >= 0) saveToDevice(list[sel], $('r-msg')); };
   refreshSaveButtons();
 }
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
