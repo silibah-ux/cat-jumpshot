@@ -1,9 +1,9 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
+import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, RANK_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
-import { catNeed, catOpen } from './progress.js';
+import { catNeed, catOpen, rankSort } from './progress.js';
 import { BG } from './backgrounds.js';
 import { makeTimeline, makeDecoy, stepDecoy, livePose, shotPose } from './timeline.js';
 import { fx, updateFx, drawDyn, drawPost, drawFinder, STAMP, capture } from './effects.js';
@@ -18,7 +18,7 @@ let needCapture = false;
 let flash = 0, lastTs = 0, toastAt = 0, toastTimer = null;
 const TEST = new URLSearchParams(location.search).has('test');  // ?test: test hook and test-only buttons
 
-function newDemo() { demo = { segs: makeTimeline({ f: [0, 2], real: .4, w: [700, 1500] }), i: 0, segStart: null, jumpStart: null, shot: null, demo: true }; }
+function newDemo() { demo = { segs: makeTimeline({ f: [0, 1], real: .4, w: [700, 1500] }), i: 0, segStart: null, jumpStart: null, shot: null, demo: true }; }
 newDemo();
 
 function stepCut(cut, ts) {
@@ -90,9 +90,9 @@ function startRun() {
 const PRESSURE_NOTE = {
   decoy: '건너편 고양이는 뛰지 않아요. 속지 마세요',
   combo: '방해 요소가 겹쳐 나와요',
-  quick: '뛰기 직전 웅크림이 짧아져요',
+  long: '웅크린 채로 훨씬 오래 버티기도 해요',
   wide: '기다리는 시간이 들쭉날쭉해져요',
-  more: '페이크가 더 늘어나요'
+  snap: '웅크리자마자 뛰기도 해요'
 };
 const placeName = n => (n >= LAP ? '동네 ' : '') + CH[1 + Math.floor(n / ZONE) % NCH].name;
 const reachLabel = n => (n >= LAP ? '동네' : CH[1 + Math.floor(n / ZONE)].name) + '까지';
@@ -106,7 +106,7 @@ function onSuccess() {
   const pressure = Object.keys(PRESSURE).find(k => PRESSURE[k] === n);
   if (n % ZONE === 0) {
     const first = n === LAP ? '동네 한 바퀴 더 · ' + CH[1].name : placeName(n) + ' 도착';
-    play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : (n < LAP ? CH[1 + Math.floor(n / ZONE)].line : '')];
+    play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : CH[1 + Math.floor(n / ZONE) % NCH].line];
   } else if (pressure) play.news = ['조심!', PRESSURE_NOTE[pressure]];
 }
 function shutter(t) {
@@ -292,16 +292,23 @@ function finishRun() {
   const prev = save.endless;
   const better = !prev || play.count > prev.count || (play.count === prev.count && avg != null && (prev.avg == null || avg < prev.avg));
   if (better && play.count > 0) { save.endless = { count: play.count, avg }; persist(); }
+  let rankPos = 0;
+  if (play.count > 0) {
+    const run = { count: play.count, avg, cat: save.cat, date: STAMP, t: Date.now() };
+    save.runs.push(run); save.runs.sort(rankSort);
+    if (save.runs.length > RANK_MAX) save.runs.length = RANK_MAX;
+    rankPos = save.runs.indexOf(run) + 1; persist();
+  }
   const top5 = okR.length ? okR.slice().sort((a, b) => a.ms - b.ms).slice(0, 5) : play.results.slice(-5);
   const shown = okR.length ? '아래는 가장 빨랐던 ' + top5.length + '컷이에요.' : '아래는 마지막으로 찍은 ' + top5.length + '장이에요.';
   const o = $('ov-result');
   const next = play.count < LAP ? ZONE - play.count % ZONE : 0;
-  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + reachLabel(play.count) + ' 갔어요</p>' +
+  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + (play.count ? reachLabel(play.count) + ' 갔어요' : '이번엔 한 컷도 못 건졌어요') + '</p>' +
     '<div class="big">' + play.count + '컷 찍음</div>' +
     (better && play.count > 0 && prev ? '<span class="badge">새 기록</span>' : '') +
     '<div class="stat">' + (avg != null ? '평균 <em>' + avg + 'ms</em>' : '성공한 컷이 없어요') + '</div>' +
     '<p class="note">' + (save.endless ? '내 최고 기록 ' + save.endless.count + '컷' + (save.endless.avg != null ? ' · 평균 ' + save.endless.avg + 'ms' : '') + '. ' : '') +
-    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + '앱에서는 이 기록이 전체 랭킹에 올라가요. ' + shown + '</p></div>' +
+    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + (rankPos ? '내 랭킹 ' + rankPos + '위에 올랐어요. ' : '') + (play.count ? '기록은 이 기기에 저장돼요. ' : '') + shown + '</p></div>' +
     gridHTML(top5, bestIndex(top5)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-home">처음으로</button><button class="btn" id="r-again">다시 도전</button></div>';
   setScreen('result');
@@ -311,7 +318,16 @@ function finishRun() {
 }
 
 // ---------- UI ----------
-const OVS = { title: 'ov-title', cats: 'ov-cats', pause: 'ov-pause', result: 'ov-result', album: 'ov-album' };
+const OVS = { title: 'ov-title', cats: 'ov-cats', pause: 'ov-pause', result: 'ov-result', album: 'ov-album', rank: 'ov-rank' };
+function goRank() {
+  const list = $('rank-list'), runs = save.runs || [];
+  if (!runs.length) list.innerHTML = '<p class="empty">아직 기록이 없어요.<br>한 판을 끝내면 여기에 올라가요.</p>';
+  else list.innerHTML = '<ol class="rank">' + runs.map((r, i) =>
+    '<li class="' + (i === 0 ? 'top' : '') + '"><span class="no">' + (i + 1) + '</span>' +
+    '<span class="who"><b>' + r.count + '컷</b><small>' + reachLabel(r.count) + ' · ' + (CATS[r.cat] || CATS.cheese).name + '</small></span>' +
+    '<span class="avg">' + (r.avg != null ? r.avg + 'ms' : '-') + '<small>' + (r.date || '이전 기록') + '</small></span></li>').join('') + '</ol>';
+  setScreen('rank');
+}
 function setScreen(n) {
   screenName = n;
   for (const k in OVS) $(OVS[k]).hidden = k !== n;
@@ -391,6 +407,7 @@ $('p-sound').onclick = () => { save.sound = !save.sound; persist(); $('p-sound')
 $('b-start').onclick = () => { sfx.tap(); startRun(); };
 $('b-cats').onclick = () => { sfx.tap(); goCats(); };
 $('b-album').onclick = () => { sfx.tap(); goAlbum(); };
+$('b-rank').onclick = () => { sfx.tap(); goRank(); };
 $('b-sound').onclick = () => { save.sound = !save.sound; persist(); goTitle(); sfx.tap(); };
 $('b-unlock').onclick = () => { save.all = !save.all; persist(); goTitle(); };
 document.querySelectorAll('[data-go="title"]').forEach(b => b.onclick = () => { sfx.tap(); goTitle(); });

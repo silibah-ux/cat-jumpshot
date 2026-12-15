@@ -1,7 +1,7 @@
 // Browser storage: progress/settings and the best-cut album.
 export const KEY = 'cat-jumpshot-v1';
 // endless: best run {count, avg}. reach: most successful cuts in any run (opens cats). met: cats kept from the old stage saves.
-export let save = { endless: null, reach: 0, met: [], cat: 'cheese', all: false, sound: true, tut: false };
+export let save = { endless: null, reach: 0, met: [], cat: 'cheese', all: false, sound: true, tut: false, runs: [] };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
 export const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 

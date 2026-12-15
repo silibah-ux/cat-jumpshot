@@ -74,6 +74,10 @@ test('한 판을 하고 결과에서 베스트컷을 앨범에 담는다', async
   await expect(page.locator('#ov-result .big')).toHaveText('2컷 찍음');
   await expect(page.locator('#ov-result .eyebrow')).toHaveText('거실까지 갔어요');
   await expect(page.locator('#ov-result .res-head .note')).toContainText('다음 장소까지 4컷');
+  // The web build has no leaderboard: the note must not promise one.
+  await expect(page.locator('#ov-result .res-head .note')).toContainText('기록은 이 기기에 저장돼요');
+  await expect(page.locator('#ov-result .res-head .note')).toContainText('내 랭킹 1위에 올랐어요');
+  await expect(page.locator('#ov-result')).not.toContainText('전체 랭킹');
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(2);
   await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(1);
   await snap(page, '04-result');
@@ -97,6 +101,13 @@ test('한 판을 하고 결과에서 베스트컷을 앨범에 담는다', async
   await page.click('#v-del');
   await page.click('#v-del');
   await expect(page.locator('#album-list .empty')).toBeVisible();
+
+  // The ranking keeps finished runs on this device.
+  await page.click('#ov-album [data-go="title"]');
+  await page.click('#b-rank');
+  await expect(page.locator('#rank-list .rank li')).toHaveCount(1);
+  await expect(page.locator('#rank-list .rank li').first()).toContainText('2컷');
+  await snap(page, '12-rank');
 
   expect(errors).toEqual([]);
 });
@@ -139,6 +150,9 @@ test('3번 실패하면 판이 끝난다', async ({ page }) => {
   for (let i = 0; i < 3; i++) { await earlyShot(page); await nextCut(page); }
   await screenIs(page, 'result');
   await expect(page.locator('#ov-result .big')).toHaveText('0컷 찍음');
+  await expect(page.locator('#ov-result .eyebrow')).toHaveText('이번엔 한 컷도 못 건졌어요');
+  // 0 cuts are not saved, so the note must not say the record was.
+  await expect(page.locator('#ov-result .res-head .note')).not.toContainText('저장돼요');
   // No successful cut: the grid shows the last attempts, and the note must say so.
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
   await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
@@ -173,6 +187,18 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   expect(await page.evaluate(() => !!window.__cjs.play.cut.decoy)).toBe(true);
   await page.waitForTimeout(1200);
   await snap(page, '09-decoy');
+
+  // A pressure that starts on arrival shares the arrival hint; arrivals on later laps keep a second line.
+  await page.evaluate(() => window.__cjs.skipTo(35));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hint')).toContainText('동네 베란다 도착');
+  await expect(page.locator('#hint small')).toHaveText('웅크린 채로 훨씬 오래 버티기도 해요');
+  await page.evaluate(() => window.__cjs.skipTo(77));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hint')).toContainText('동네 부엌 도착');
+  await expect(page.locator('#hint small')).not.toBeEmpty();
 
   // The new place opens cats on the cats screen; the run itself goes on.
   await page.click('#pausebtn');
@@ -250,6 +276,8 @@ test('스테이지 시절 저장 데이터: 깬 챕터의 고양이는 남고 �
   expect(s.stars).toBeUndefined();
   expect(s.met).toEqual(['tux']);
   expect(s.reach).toBe(9);
+  // The old best run seeds the ranking.
+  expect(s.runs).toEqual([{ count: 9, avg: 201, cat: 'cheese', date: '', t: 0 }]);
   await page.click('#b-cats');
   // tux: kept from chapter 1. cloud and bam still need 12 and 18 cuts.
   await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(2);
