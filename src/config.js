@@ -24,7 +24,8 @@ export const PRESSURE = { decoy: 24, combo: 30, quick: 36, wide: 42, more: 48 };
 export const FAKES = { min: 1, max: 3, extraMax: 3 };   // 'more': max +1 at 48, then +1 per lap (24 cuts), up to max + extraMax
 export const QUICK_CROUCH = .6;                // 'quick': crouch (the jump tell) lasts this much of its usual length
 export const CROUCH_MIN = 260;                 // crouch never shorter than this (ms): the crouch pose itself takes 200 ms
-export const WIDE_WAIT = [300, 2500];          // 'wide': idle range, so the rhythm can't be learned
+export const WIDE_WAIT = [300, 1800];          // 'wide': idle range, so the rhythm can't be learned (2500 made late cuts drag)
+export const GAP_FAKES = 3;                    // past this many fakes, the pauses between fakes shrink so a cut doesn't drag
 export const DECOY_X = 152;                    // 'decoy': a second cat on the landing ledge (top y = GR), facing the jumper
 export const DECOY_FLEE = .16;                 // when the real cat jumps, the decoy hops off to the right at this speed (px/ms) to clear the landing spot
 // Settings for the cut after n successful cuts.

@@ -1,6 +1,6 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
+import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, PRESSURE, FAKES, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
 import { catNeed, catOpen } from './progress.js';
@@ -103,10 +103,12 @@ function onSuccess() {
   const n = play.count;
   if (n > save.reach) { save.reach = n; persist(); }
   const joined = CAT_ORDER.find(k => CATS[k].need && catNeed(k) === n && before < n && !save.met.includes(k) && !save.all);
-  const pressure = Object.keys(PRESSURE).find(k => PRESSURE[k] === n);
+  // 'more' adds a fake again every lap until FAKES.extraMax, so those steps get the same notice.
+  const moreStep = n > PRESSURE.more && (n - PRESSURE.more) % LAP === 0 && (n - PRESSURE.more) / LAP < FAKES.extraMax;
+  const pressure = moreStep ? 'more' : Object.keys(PRESSURE).find(k => PRESSURE[k] === n);
   if (n % ZONE === 0) {
     const first = n === LAP ? '동네 한 바퀴 더 · ' + CH[1].name : placeName(n) + ' 도착';
-    play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : (n < LAP ? CH[1 + Math.floor(n / ZONE)].line : '')];
+    play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : CH[1 + Math.floor(n / ZONE) % NCH].line];
   } else if (pressure) play.news = ['조심!', PRESSURE_NOTE[pressure]];
 }
 function shutter(t) {
@@ -296,12 +298,12 @@ function finishRun() {
   const shown = okR.length ? '아래는 가장 빨랐던 ' + top5.length + '컷이에요.' : '아래는 마지막으로 찍은 ' + top5.length + '장이에요.';
   const o = $('ov-result');
   const next = play.count < LAP ? ZONE - play.count % ZONE : 0;
-  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + reachLabel(play.count) + ' 갔어요</p>' +
+  o.innerHTML = '<div class="res-head"><p class="eyebrow">' + (play.count ? reachLabel(play.count) + ' 갔어요' : '이번엔 한 컷도 못 건졌어요') + '</p>' +
     '<div class="big">' + play.count + '컷 찍음</div>' +
     (better && play.count > 0 && prev ? '<span class="badge">새 기록</span>' : '') +
     '<div class="stat">' + (avg != null ? '평균 <em>' + avg + 'ms</em>' : '성공한 컷이 없어요') + '</div>' +
     '<p class="note">' + (save.endless ? '내 최고 기록 ' + save.endless.count + '컷' + (save.endless.avg != null ? ' · 평균 ' + save.endless.avg + 'ms' : '') + '. ' : '') +
-    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + '앱에서는 이 기록이 전체 랭킹에 올라가요. ' + shown + '</p></div>' +
+    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + '기록은 이 기기에 저장돼요. ' + shown + '</p></div>' +
     gridHTML(top5, bestIndex(top5)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-home">처음으로</button><button class="btn" id="r-again">다시 도전</button></div>';
   setScreen('result');

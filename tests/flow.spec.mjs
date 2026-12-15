@@ -74,6 +74,9 @@ test('한 판을 하고 결과에서 베스트컷을 앨범에 담는다', async
   await expect(page.locator('#ov-result .big')).toHaveText('2컷 찍음');
   await expect(page.locator('#ov-result .eyebrow')).toHaveText('거실까지 갔어요');
   await expect(page.locator('#ov-result .res-head .note')).toContainText('다음 장소까지 4컷');
+  // The web build has no leaderboard: the note must not promise one.
+  await expect(page.locator('#ov-result .res-head .note')).toContainText('기록은 이 기기에 저장돼요');
+  await expect(page.locator('#ov-result')).not.toContainText('랭킹');
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(2);
   await expect(page.locator('#ov-result .grid5 .shot.best')).toHaveCount(1);
   await snap(page, '04-result');
@@ -139,6 +142,7 @@ test('3번 실패하면 판이 끝난다', async ({ page }) => {
   for (let i = 0; i < 3; i++) { await earlyShot(page); await nextCut(page); }
   await screenIs(page, 'result');
   await expect(page.locator('#ov-result .big')).toHaveText('0컷 찍음');
+  await expect(page.locator('#ov-result .eyebrow')).toHaveText('이번엔 한 컷도 못 건졌어요');
   // No successful cut: the grid shows the last attempts, and the note must say so.
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
   await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
@@ -173,6 +177,18 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   expect(await page.evaluate(() => !!window.__cjs.play.cut.decoy)).toBe(true);
   await page.waitForTimeout(1200);
   await snap(page, '09-decoy');
+
+  // Every later step that adds a fake gets a notice too (72 = 48 + one lap), and lap arrivals keep a second line.
+  await page.evaluate(() => window.__cjs.skipTo(71));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hint')).toContainText('동네 거실 도착');
+  await expect(page.locator('#hint small')).toHaveText('페이크가 더 늘어나요');
+  await page.evaluate(() => window.__cjs.skipTo(77));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#hint')).toContainText('동네 부엌 도착');
+  await expect(page.locator('#hint small')).not.toBeEmpty();
 
   // The new place opens cats on the cats screen; the run itself goes on.
   await page.click('#pausebtn');

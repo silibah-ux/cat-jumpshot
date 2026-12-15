@@ -1,15 +1,15 @@
 import { rand, ri, pick } from './util.js';
-import { START_X, GL, LAND_X, GR, JD, ARC, CROUCH_MIN } from './config.js';
+import { START_X, GL, LAND_X, GR, JD, ARC, CROUCH_MIN, GAP_FAKES } from './config.js';
 
 // Cut timeline: idle / fakes / crouch / jump / land, and the cat pose at any moment.
 export function makeTimeline(cfg) {
   const segs = [{ k: 'idle', d: rand(cfg.w[0], cfg.w[1]) }];
-  const n = ri(cfg.f[0], cfg.f[1]);
+  const n = ri(cfg.f[0], cfg.f[1]), gap = Math.min(1, GAP_FAKES / Math.max(1, n));
   for (let i = 0; i < n; i++) {
     const x = Math.random();
     const k = x < cfg.real * 0.7 ? 'rise' : x < 0.85 ? 'wiggle' : 'tail';
     segs.push({ k, d: k === 'rise' ? rand(1100, 1500) : k === 'wiggle' ? rand(650, 1250) : rand(800, 1200) });
-    segs.push({ k: 'idle', d: rand(cfg.w[0] * .55, cfg.w[1] * .8) });
+    segs.push({ k: 'idle', d: rand(cfg.w[0] * .55, cfg.w[1] * .8) * gap });
   }
   segs.push({ k: 'crouch', d: Math.max(CROUCH_MIN, rand(320, 1150 - 450 * cfg.real) * (cfg.crouch || 1)) });
   segs.push({ k: 'jump', d: JD });
