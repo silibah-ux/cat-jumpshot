@@ -303,7 +303,7 @@ function finishRun() {
     (better && play.count > 0 && prev ? '<span class="badge">새 기록</span>' : '') +
     '<div class="stat">' + (avg != null ? '평균 <em>' + avg + 'ms</em>' : '성공한 컷이 없어요') + '</div>' +
     '<p class="note">' + (save.endless ? '내 최고 기록 ' + save.endless.count + '컷' + (save.endless.avg != null ? ' · 평균 ' + save.endless.avg + 'ms' : '') + '. ' : '') +
-    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + '기록은 이 기기에 저장돼요. ' + shown + '</p></div>' +
+    (next ? '다음 장소까지 ' + next + '컷 남았었어요. ' : '') + (play.count ? '기록은 이 기기에 저장돼요. ' : '') + shown + '</p></div>' +
     gridHTML(top5, bestIndex(top5)) + saveBlockHTML() +
     '<div class="row" style="margin-top:auto"><button class="btn ghost" id="r-home">처음으로</button><button class="btn" id="r-again">다시 도전</button></div>';
   setScreen('result');

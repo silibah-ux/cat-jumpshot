@@ -143,6 +143,8 @@ test('3번 실패하면 판이 끝난다', async ({ page }) => {
   await screenIs(page, 'result');
   await expect(page.locator('#ov-result .big')).toHaveText('0컷 찍음');
   await expect(page.locator('#ov-result .eyebrow')).toHaveText('이번엔 한 컷도 못 건졌어요');
+  // 0 cuts are not saved, so the note must not say the record was.
+  await expect(page.locator('#ov-result .res-head .note')).not.toContainText('저장돼요');
   // No successful cut: the grid shows the last attempts, and the note must say so.
   await expect(page.locator('#ov-result .grid5 .shot')).toHaveCount(3);
   await expect(page.locator('#ov-result .res-head .note')).toContainText('마지막으로 찍은 3장');
