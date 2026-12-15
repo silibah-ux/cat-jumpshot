@@ -18,25 +18,36 @@ export const ZONE = 6;                         // successful cuts spent in each 
 export const LAP = ZONE * NCH;                 // one trip through every place (24 cuts); the run then loops as "동네"
 export const LIVES = 3;                        // failures allowed in a run
 export const ALBUM_MAX = 40;                   // photos kept in the album
+export const RANK_MAX = 10;                    // runs kept in the ranking
 // The base curve tops out at LAP. From these success counts on, one more pressure is added and stays on.
-export const PRESSURE = { decoy: 24, combo: 30, quick: 36, wide: 42, more: 48 };
+export const PRESSURE = { decoy: 24, combo: 30, long: 36, wide: 42, snap: 48 };
 // Fakes per cut: the count stays a random range so counting fakes never tells which crouch is real.
-export const FAKES = { min: 1, max: 3, extraMax: 3 };   // 'more': max +1 at 48, then +1 per lap (24 cuts), up to max + extraMax
-export const QUICK_CROUCH = .6;                // 'quick': crouch (the jump tell) lasts this much of its usual length
+// Fakes stay few: none for the first cuts, then at most one, at most two after a full lap. The crouch carries the difficulty.
+export const FAKES = { oneAt: 6, twoAt: 24 };
+// Crouch hold: the cat crouches, then jumps after a random hold (ms). The range widens from cut 0 to CROUCH.span,
+// so the jump moment gets harder to read. 'long' adds CROUCH.longAdd to the top; 'snap' lets the hold drop to CROUCH_MIN.
+export const CROUCH = { lo0: 550, lo1: 320, hi0: 1000, hi1: 2600, span: 42, longAdd: 1400 };
 export const CROUCH_MIN = 260;                 // crouch never shorter than this (ms): the crouch pose itself takes 200 ms
-export const WIDE_WAIT = [300, 1800];          // 'wide': idle range, so the rhythm can't be learned (2500 made late cuts drag)
-export const GAP_FAKES = 3;                    // past this many fakes, the pauses between fakes shrink so a cut doesn't drag
+export const WIDE_WAIT = [300, 2500];          // 'wide': idle range, so the rhythm can't be learned
 export const DECOY_X = 152;                    // 'decoy': a second cat on the landing ledge (top y = GR), facing the jumper
 export const DECOY_FLEE = .16;                 // when the real cat jumps, the decoy hops off to the right at this speed (px/ms) to clear the landing spot
+function crouchRange(n, on) {
+  const k = Math.min(1, n / CROUCH.span);
+  let lo = CROUCH.lo0 + (CROUCH.lo1 - CROUCH.lo0) * k, hi = CROUCH.hi0 + (CROUCH.hi1 - CROUCH.hi0) * k;
+  if (on('long')) hi += CROUCH.longAdd;
+  if (on('snap')) lo = CROUCH_MIN;
+  return [lo, hi];
+}
 // Settings for the cut after n successful cuts.
 export function runCfg(n) {
   const ch = 1 + Math.floor(n / ZONE) % NCH, on = k => n >= PRESSURE[k];
   return {
     ch, lap: Math.floor(n / LAP),
-    f: [Math.min(FAKES.min, Math.floor(n / 6)), Math.min(FAKES.max, 1 + Math.floor(n / 4)) + (on('more') ? Math.min(FAKES.extraMax, 1 + Math.floor((n - PRESSURE.more) / LAP)) : 0)], real: Math.min(.9, .15 + n * .035),
+    f: [0, n < FAKES.oneAt ? 0 : n < FAKES.twoAt ? 1 : 2], real: Math.min(.9, .15 + n * .035),
+    cr: crouchRange(n, on),
     w: on('wide') ? WIDE_WAIT : [Math.max(500, 1100 - n * 25), Math.max(1200, 2200 - n * 40)],
     laundry: ch === 3 ? 1 : 0, birds: ch === 3 || on('combo') ? 1 : 0, flicker: ch === 4 || on('combo') ? 1 : 0,
-    decoy: on('decoy') ? 1 : 0, crouch: on('quick') ? QUICK_CROUCH : 1,
+    decoy: on('decoy') ? 1 : 0,
     look: 1 + Math.floor((n % ZONE) * NST / ZONE)  // background look: time moves on while the run stays in a place
   };
 }

@@ -36,7 +36,7 @@
         </div>
         <div class="menu">
           <button class="btn" id="b-start">시작</button>
-          <div class="row"><button class="btn ghost" id="b-cats">고양이</button><button class="btn ghost" id="b-album">앨범</button></div>
+          <div class="row"><button class="btn ghost" id="b-cats">고양이</button><button class="btn ghost" id="b-album">앨범</button><button class="btn ghost" id="b-rank">랭킹</button></div>
           <div class="foot">
             <span id="best-line">아직 기록이 없어요</span>
             <button class="link" id="b-sound">소리 켜짐</button>
@@ -58,6 +58,13 @@
         <p class="note" id="album-note">베스트컷으로 고른 사진이 모여요. 사진을 누르면 크게 보고 기기에 저장할 수 있어요.</p>
         <div id="album-list"></div>
         <div id="viewer" hidden></div>
+      </section>
+
+      <section class="ov dim" id="ov-rank" hidden>
+        <button class="btn ghost back" data-go="title">← 처음으로</button>
+        <h2>랭킹</h2>
+        <p class="note">이 기기에서 끝낸 판 중 상위 10개예요. 컷 수가 같으면 평균 반응속도가 빠른 판이 위예요.</p>
+        <div id="rank-list"></div>
       </section>
 
       <section class="ov dim" id="ov-pause" hidden>

@@ -13,3 +13,7 @@ if (save.stars) {
   persist();
 }
 if (save.endless && save.endless.count > save.reach) save.reach = save.endless.count;
+// Ranking: older saves only kept the best run, so it seeds the list.
+if (!Array.isArray(save.runs)) save.runs = [];
+if (!save.runs.length && save.endless && save.endless.count > 0) save.runs.push({ count: save.endless.count, avg: save.endless.avg, cat: save.cat, date: '', t: 0 });
+export const rankSort = (a, b) => b.count - a.count || (a.avg == null) - (b.avg == null) || (a.avg || 0) - (b.avg || 0) || a.t - b.t;

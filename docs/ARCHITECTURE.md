@@ -97,6 +97,7 @@ cut.shot 설정 → 다음 프레임에 capture() → onCaptured
 ```js
 // localStorage 'cat-jumpshot-v1'
 save = { endless: {count, avg} | null /*최고 기록*/, reach: number /*가장 많이 간 성공 컷 수, 고양이 해금*/,
+         runs: [{count, avg, cat, date, t}] /*랭킹 상위 10판, rankSort 순*/,
          met: ['tux', ...] /*스테이지 시절에 얻은 고양이*/, cat: 'cheese'|'tux'|'cloud'|'bam', all: bool /*테스트 해금*/,
          sound: bool, tut: bool /*첫 판 안내 봤음*/ }
 // 스테이지 시절 저장(stars, bestAvg)은 progress.js가 읽어 met으로 옮기고 지움
@@ -112,7 +113,7 @@ results[] = { kind, ms, img, where }
 
 // 컷 설정 (config.js runCfg(성공 컷 수))
 cfg = { ch, lap, look, f: [페이크 최소, 최대], real: 0~1 (페이크가 rise일 확률↑, 웅크림 짧아짐), w: [대기 ms 범위],
-        laundry, birds, flicker, decoy: 0|1, crouch: 웅크림 길이 배수 }
+        laundry, birds, flicker, decoy: 0|1, cr: [웅크림 최소, 최대 ms] }
 ```
 
 ## 5. 자주 할 작업별 수정 위치
@@ -123,7 +124,7 @@ cfg = { ch, lap, look, f: [페이크 최소, 최대], real: 0~1 (페이크가 ri
 | 사진 프레임 위치 | `config.js` `FR` + 고양이 궤적(`START_X`, `GL`, `LAND_X`, `GR`, `JD`, `ARC`) + `backgrounds.js` 발판 + `effects.js` 가로등. 고양이와 프레임의 상대 위치가 바뀌면 사진이 판정과 어긋남 |
 | 장소당 컷 수 | `config.js` `ZONE` (`LAP`, 고양이 합류 컷 수, 화면 문구가 따라감) |
 | 난이도 곡선 | `config.js` `runCfg(n)` |
-| 압박 요소 시작 컷·세기 | `config.js` `PRESSURE`, `QUICK_CROUCH`, `WIDE_WAIT`, `DECOY_X`, `DECOY_FLEE`, `FAKES`, `CROUCH_MIN`. 안내 문구는 `main.js` `PRESSURE_NOTE` |
+| 압박 요소 시작 컷·세기 | `config.js` `PRESSURE`, `CROUCH`(`crouchRange`), `WIDE_WAIT`, `DECOY_X`, `DECOY_FLEE`, `FAKES`, `CROUCH_MIN`. 안내 문구는 `main.js` `PRESSURE_NOTE` |
 | 목숨 | `config.js` `LIVES` |
 | 해금 조건 | `progress.js` `catNeed`·`catOpen`, 고양이는 `cats.js` `need`(지나야 하는 장소 수) |
 | 새 고양이 | `cats.js` `CATS` + `CAT_ORDER` |
