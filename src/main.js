@@ -1,11 +1,11 @@
 import { pick, $ } from './util.js';
 import { ctx } from './canvas.js';
-import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, RANK_MAX, PRESSURE, DECOY_X, DECOY_FLEE, runCfg } from './config.js';
+import { W, H, JD, FR, GR, T_PRED, T_LEG, T_GOOD, T_BUTT, CH, NCH, ZONE, LAP, LIVES, ALBUM_MAX, RANK_MAX, PRESSURE, DECOY_X, DECOY_FLEE, REQ, TREAT, ZOOM, isReqCut, runCfg } from './config.js';
 import { save, persist, album, storeAlbum } from './storage.js';
 import { CATS, CAT_ORDER, drawCat } from './cats.js';
 import { catNeed, catOpen, rankSort } from './progress.js';
 import { BG } from './backgrounds.js';
-import { makeTimeline, makeDecoy, stepDecoy, livePose, shotPose } from './timeline.js';
+import { makeTimeline, makeDecoy, stepDecoy, livePose, shotPose, makeZoom, zoomEnd, zoomHop, zoomPose } from './timeline.js';
 import { fx, updateFx, drawDyn, drawPost, drawFinder, STAMP, capture } from './effects.js';
 import { audio, sfx } from './audio.js';
 
@@ -34,6 +34,9 @@ function stepCut(cut, ts) {
   }
 }
 
+// The bonus round is on screen (running, paused, or showing its photo sheet).
+const inZoom = () => !!(play && play.zoom && (screenName === 'zoom' || screenName === 'strip' || screenName === 'pause'));
+
 function activeCtx() {
   if (play && (screenName === 'play' || screenName === 'cut' || screenName === 'pause' || screenName === 'result')) return { cut: play.cut, ch: play.ch, s: play.cfg.look, cfg: play.cfg };
   const c = runCfg(Math.min(save.reach, LAP - 1));  // menus show the furthest place the player has seen, so home moves on with progress
@@ -42,6 +45,14 @@ function activeCtx() {
 
 function frame(ts) {
   const dt = Math.min(50, ts - (lastTs || ts)); lastTs = ts;
+  if (screenName === 'zoom') stepZoom(ts);
+  if (inZoom()) {
+    if (screenName === 'zoom') updateFx(null, play.ch, ts, dt);
+    drawZoom(screenName === 'pause' ? play.pauseTs : Math.min(ts, play.zoom.start + zoomEnd));
+    drawFinder(ctx); drawFlash(dt);
+    requestAnimationFrame(frame);
+    return;
+  }
   const a = activeCtx();
   const frozen = !!(a.cut && a.cut.shot) || screenName === 'pause';
   if (!frozen) updateFx(a.cfg, a.ch, ts, dt);
@@ -63,8 +74,11 @@ function frame(ts) {
   drawPost(ctx, a.ch);
   if (needCapture && play && a.cut === play.cut) { needCapture = false; const img = capture(); onCaptured(img); }
   drawFinder(ctx);
-  if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash.toFixed(2) + ')'; ctx.fillRect(0, 0, W, H); flash = Math.max(0, flash - dt / 160); }
+  drawFlash(dt);
   requestAnimationFrame(frame);
+}
+function drawFlash(dt) {
+  if (flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + flash.toFixed(2) + ')'; ctx.fillRect(0, 0, W, H); flash = Math.max(0, flash - dt / 160); }
 }
 
 // ---------- play flow ----------
@@ -74,13 +88,18 @@ function newCut() {
     const others = CAT_ORDER.filter(k => k !== save.cat), open = others.filter(catOpen);
     play.decoyCat = pick(open.length ? open : others);
   }
-  play.cut = { segs: makeTimeline(play.cfg), i: 0, segStart: null, jumpStart: null, shot: null, decoy: play.cfg.decoy ? makeDecoy() : null };
+  play.zoom = null;
+  const req = isReqCut(play.count) ? (play.asked ? pick(['face', 'butt']) : 'butt') : null;  // a run always opens with the odd one
+  if (req) play.asked = true;
+  play.cut = { req, segs: makeTimeline(play.cfg), i: 0, segStart: null, jumpStart: null, shot: null, decoy: play.cfg.decoy ? makeDecoy() : null };
+  if (req) play.cut.segs[0].d += REQ.lead;
   setScreen('play');
   updateHud();
+  showReq(req);
   if (play.news) { showHint(play.news[0], play.news[1]); play.news = null; }
 }
 function startRun() {
-  play = { count: 0, lives: LIVES, results: [], ch: 1, news: null, decoyCat: null };
+  play = { count: 0, lives: LIVES, results: [], ch: 1, news: null, decoyCat: null, treats: 0, treatTold: false, asked: false, zoom: null, zoomNext: false };
   fx.birds.length = 0;
   newCut();
   if (!save.tut) showHint('고양이가 뛰는 순간 탭!', '뛰기 전에 누르면 허공만 찍혀요');
@@ -105,6 +124,7 @@ function onSuccess() {
   const joined = CAT_ORDER.find(k => CATS[k].need && catNeed(k) === n && before < n && !save.met.includes(k) && !save.all);
   const pressure = Object.keys(PRESSURE).find(k => PRESSURE[k] === n);
   if (n % ZONE === 0) {
+    play.zoomNext = true;
     const first = n === LAP ? '동네 한 바퀴 더 · ' + CH[1].name : placeName(n) + ' 도착';
     play.news = [first, joined ? CATS[joined].name + iGa(CATS[joined].name) + ' 합류했어요' : pressure ? PRESSURE_NOTE[pressure] : CH[1 + Math.floor(n / ZONE) % NCH].line];
   } else if (pressure) play.news = ['조심!', PRESSURE_NOTE[pressure]];
@@ -126,7 +146,7 @@ function shutter(t) {
   sh.ts = performance.now();
   cut.shot = sh; needCapture = true; flash = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? .4 : 1;
   sfx.shutter();
-  showHint('', '');
+  showHint('', ''); showReq(null);
   if (!save.tut) { save.tut = true; persist(); }
 }
 function onMiss(cut, paused) { cut.shot = { kind: 'miss', ts: performance.now(), paused: !!paused }; needCapture = true; }
@@ -138,16 +158,107 @@ const LABEL = {
   predict: ['너무 빨랐어요', '뛰는 걸 보기 전에 눌렀어요', 'fail'],
   early: ['허공 컷', '아직 안 뛰었어요. 페이크에 속았어요', 'fail'],
   out: ['프레임 밖', '조금 늦었어요. 꼬리만 남았어요', 'fail'],
-  miss: ['놓쳤어요', '벌써 착지해버렸어요', 'fail']
+  miss: ['놓쳤어요', '벌써 착지해버렸어요', 'fail'],
+  zoom: ['우다다 네컷', '', '']   // a photo sheet from the bonus round; only ever an album entry
 };
 // 'predict' (under T_PRED after take-off) is faster than a person can react: it is a guess, so it counts as a failure.
 const isOk = k => k === 'legend' || k === 'good' || k === 'butt';
+
+// ---------- photo requests and the treat gauge ----------
+const REQ_TEXT = { face: ['얼굴!', '얼굴이 보일 때 바로 찍기'], butt: ['엉덩이!', '조금 참았다가 엉덩이만 찍기'] };
+function showReq(k) { const el = $('req'); el.hidden = !k; if (k) el.innerHTML = REQ_TEXT[k][0] + '<small>' + REQ_TEXT[k][1] + '</small>'; }
+// A full gauge wipes one failure. With no failure to wipe it stays full and is spent on the next one.
+function spendTreats() {
+  if (play.treats < TREAT.max || play.lives >= LIVES || play.lives <= 0) return false;
+  play.treats -= TREAT.max; play.lives++; sfx.heal();
+  return true;
+}
+// Adds treats and returns the line that tells the player what happened.
+function gainTreats(n) {
+  const full = play.treats >= TREAT.max;
+  play.treats = Math.min(TREAT.max, play.treats + n);
+  if (spendTreats()) return '간식이 다 차서 실패 1개를 지웠어요';
+  if (full) return '간식이 가득 찼어요';
+  sfx.treat();
+  const first = !play.treatTold; play.treatTold = true;
+  return '간식 +' + n + (first ? ' · ' + TREAT.max + '개면 실패 1개를 지워요' : '');
+}
+// What a finished cut does to the gauge.
+function settleTreats(kind) {
+  const req = play.cut.req;
+  if (!isOk(kind)) return spendTreats() ? '모아 둔 간식으로 실패를 지웠어요' : '';
+  if (req) return kind === REQ.want[req] ? '의뢰 성공! ' + gainTreats(TREAT.req) : '의뢰는 ' + REQ_TEXT[req][0].slice(0, -1) + ' 사진이었어요';
+  return kind === 'legend' ? gainTreats(TREAT.legend) : '';
+}
+
+// ---------- zoomies (우다다) ----------
+function startZoom() {
+  play.zoomNext = false; play.zoom = makeZoom(); play.zoom.start = performance.now();
+  fx.birds.length = 0;
+  setScreen('zoom'); updateHud(); showReq(null);
+  showHint('우다다 타임!', '박자에 맞춰 찍어요. 목숨은 줄지 않아요');
+}
+function stepZoom(ts) {
+  const z = play.zoom, e = ts - z.start, beat = Math.floor(e / ZOOM.beat);
+  if (e >= zoomEnd) { endZoom(); return; }
+  if (beat !== z.beat) { z.beat = beat; if (e < ZOOM.lead + ZOOM.jumps * ZOOM.beat) sfx.beat(e >= ZOOM.lead); }
+}
+function drawZoom(ts) {
+  const e = ts - play.zoom.start, [pose, x, y] = zoomPose(play.zoom, e);
+  ctx.drawImage(BG[play.ch][play.cfg.look], 0, 0);
+  drawDyn(ctx, play.ch, play.cfg.look, ts);
+  drawCat(ctx, x, y, pose, CATS[save.cat] || CATS.cheese, ts);
+  drawPost(ctx, play.ch);
+  return x;
+}
+// Every tap uses a film. The scene is redrawn at the moment of the tap, so the photo matches the judgment.
+function zoomShutter(t) {
+  const z = play.zoom;
+  if (!t || t > 1e12) t = performance.now();
+  if (z.film <= 0 || t < z.start + ZOOM.lead / 2) return;  // a tap left over from the last screen doesn't cost film
+  z.film--;
+  const hop = zoomHop(t - z.start), off = Math.abs(drawZoom(t) - ZOOM.cx);
+  const kind = hop < 0 ? 'empty' : off <= ZOOM.great ? 'great' : off <= ZOOM.ok ? 'ok' : 'edge';
+  z.shots.push({ kind, off, img: capture() });
+  flash = .35; sfx.shutter(); updateHud();
+  showHint({ great: '한가운데!', ok: '좋아요', edge: '프레임에 걸렸어요', empty: '빈 사진이에요' }[kind], z.film ? '' : '필름을 다 썼어요');
+}
+function endZoom() {
+  const z = play.zoom, keep = z.shots.filter(s => s.kind === 'great' || s.kind === 'ok');
+  const best = keep.slice().sort((a, b) => a.off - b.off).slice(0, 4);
+  const line = keep.length >= ZOOM.need ? gainTreats(TREAT.zoom) : '';
+  showHint('', ''); updateHud();
+  $('st-info').innerHTML = '<div class="tsub">' + (keep.length ? ZOOM.film + '장 중 ' + keep.length + '장을 건졌어요' : '이번엔 다 놓쳤어요') + '</div>' + (line ? '<div class="treat">' + line + '</div>' : '');
+  $('st-img').removeAttribute('src'); $('st-msg').textContent = '';
+  const kb = $('st-keep'); kb.disabled = true; kb.hidden = !keep.length; kb.textContent = '앨범에 담기';
+  setScreen('strip'); toastAt = performance.now();
+  const where = placeName(play.count - 1);
+  makeStrip(z.shots.filter(s => best.includes(s))).then(img => {
+    if (!play || play.zoom !== z) return;
+    z.sheet = img; $('st-img').src = img; $('st-img').alt = '우다다 사진 ' + best.length + '장';
+    kb.disabled = false;
+    kb.onclick = () => { $('st-msg').textContent = keepPhoto({ img, ms: null, kind: 'zoom', where }); kb.disabled = true; kb.textContent = '담았어요'; sfx.good(); };
+  });
+}
+// Four photos on one square sheet; missing ones stay as blank film.
+async function makeStrip(shots) {
+  const s = 192, gap = 12, c = document.createElement('canvas'); c.width = c.height = s * 2 + gap * 3;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.fillStyle = '#fbf8f2'; g.fillRect(0, 0, c.width, c.height);
+  const imgs = await Promise.all(shots.map(p => loadImg(p.img)));
+  for (let i = 0; i < 4; i++) {
+    const x = gap + (i % 2) * (s + gap), y = gap + (i >> 1) * (s + gap);
+    if (imgs[i]) g.drawImage(imgs[i], x, y, s, s); else { g.fillStyle = '#d9d0c0'; g.fillRect(x, y, s, s); }
+  }
+  return c.toDataURL('image/png');
+}
 
 function onCaptured(img) {
   const sh = play.cut.shot, ok = isOk(sh.kind);
   const where = placeName(play.count);
   play.results.push({ kind: sh.kind, ms: sh.ms, img, where });
   if (ok) onSuccess(); else play.lives--;
+  const treat = settleTreats(sh.kind);
   if (sh.kind === 'legend') sfx.legend(); else if (ok) sfx.good(); else sfx.fail();
   updateHud();
   const L = LABEL[sh.kind];
@@ -155,7 +266,8 @@ function onCaptured(img) {
   $('rv-img').alt = '찍힌 사진: ' + L[0];
   $('rv-info').innerHTML = '<div class="tier ' + L[2] + '">' + L[0] + '</div>' +
     (sh.ms != null ? '<div class="ms">' + sh.ms + '<small>ms</small></div>' : '') +
-    '<div class="tsub">' + (sh.paused ? '점프 중에 멈춰서 놓쳤어요' : L[1]) + '</div><div class="tnext">탭해서 다음 컷</div>';
+    '<div class="tsub">' + (sh.paused ? '점프 중에 멈춰서 놓쳤어요' : sh.kind === 'butt' && play.cut.req === 'butt' ? '노린 대로 엉덩이만 찍었어요' : L[1]) + '</div>' +
+    (treat ? '<div class="treat">' + treat + '</div>' : '') + '<div class="tnext">탭해서 다음 컷</div>';
   setScreen('cut');
   playReveal();
   toastAt = performance.now();
@@ -186,7 +298,7 @@ function nextAfterToast() {
   if (screenName !== 'cut') return;
   clearTimeout(toastTimer);
   $('reveal').hidden = true;
-  if (play.lives <= 0) finishRun(); else newCut();
+  if (play.lives <= 0) finishRun(); else if (play.zoomNext) startZoom(); else newCut();
 }
 
 
@@ -208,6 +320,15 @@ function saveBlockHTML() {
     '<div class="row"><button class="btn ghost" id="r-keep">앨범에 담기</button><button class="btn ghost" id="r-dl" data-dl hidden>기기에 저장</button></div>' +
     '<p class="msg" id="r-msg" role="status"></p></div>';
 }
+// Puts a photo in the album and returns the line to show.
+function keepPhoto(r) {
+  album.unshift({ img: r.img, ms: r.ms == null ? null : r.ms, kind: r.kind, where: r.where, date: STAMP });
+  if (album.length > ALBUM_MAX) album.length = ALBUM_MAX;
+  const st = storeAlbum();
+  return st === 'ok' ? '앨범에 담았어요. 처음 화면의 앨범에서 볼 수 있어요.'
+    : st === 'trimmed' ? '앨범에 담았어요. 공간이 부족해 가장 오래된 사진을 정리했어요.'
+    : '앨범에 담았어요. 이 브라우저에서는 창을 닫으면 앨범이 비워져요.';
+}
 function wireBest(list) {
   let sel = bestIndex(list);
   const o = $('ov-result');
@@ -218,12 +339,7 @@ function wireBest(list) {
   });
   $('r-keep').onclick = () => {
     const r = list[sel];
-    album.unshift({ img: r.img, ms: r.ms == null ? null : r.ms, kind: r.kind, where: r.where, date: STAMP });
-    if (album.length > ALBUM_MAX) album.length = ALBUM_MAX;
-    const st = storeAlbum();
-    $('r-msg').textContent = st === 'ok' ? '앨범에 담았어요. 처음 화면의 앨범에서 볼 수 있어요.'
-      : st === 'trimmed' ? '앨범에 담았어요. 공간이 부족해 가장 오래된 사진을 정리했어요.'
-      : '앨범에 담았어요. 이 브라우저에서는 창을 닫으면 앨범이 비워져요.';
+    $('r-msg').textContent = keepPhoto(r);
     $('r-keep').disabled = true; $('r-keep').textContent = '담았어요';
     sfx.good();
   };
@@ -265,7 +381,7 @@ function goAlbum() {
   $('viewer').hidden = true;
   if (!album.length) list.innerHTML = '<p class="empty">아직 담은 사진이 없어요.<br>판이 끝난 뒤 결과 화면에서 베스트컷을 골라 담아보세요.</p>';
   else {
-    list.innerHTML = '<div class="album">' + album.map((r, i) => '<button class="shot" data-i="' + i + '"><img alt="' + LABEL[r.kind][0] + '" src="' + r.img + '"><span class="' + (isOk(r.kind) ? '' : 'f') + '">' + (r.ms != null && isOk(r.kind) ? r.ms + 'ms' : LABEL[r.kind][0]) + '</span></button>').join('') + '</div>';
+    list.innerHTML = '<div class="album">' + album.map((r, i) => '<button class="shot" data-i="' + i + '"><img alt="' + LABEL[r.kind][0] + '" src="' + r.img + '"><span class="' + (isOk(r.kind) ? '' : r.kind === 'zoom' ? 'z' : 'f') + '">' + (r.ms != null && isOk(r.kind) ? r.ms + 'ms' : LABEL[r.kind][0]) + '</span></button>').join('') + '</div>';
     list.querySelectorAll('.shot').forEach(b => b.onclick = () => { sfx.tap(); openViewer(+b.dataset.i); });
   }
   setScreen('album');
@@ -331,7 +447,9 @@ function goRank() {
 function setScreen(n) {
   screenName = n;
   for (const k in OVS) $(OVS[k]).hidden = k !== n;
-  const inGame = n === 'play' || n === 'cut' || n === 'pause';
+  const inGame = n === 'play' || n === 'cut' || n === 'pause' || n === 'zoom' || n === 'strip';
+  $('strip').hidden = n !== 'strip';
+  if (n !== 'play' && n !== 'pause') $('req').hidden = true;
   $('hud').hidden = !inGame;
   if (n !== 'cut') $('reveal').hidden = true;
   if (!inGame) $('hint').hidden = true;
@@ -339,10 +457,13 @@ function setScreen(n) {
 function showHint(a, b) { const h = $('hint'); if (!a) { h.hidden = true; return; } h.innerHTML = a + (b ? '<small>' + b + '</small>' : ''); h.hidden = false; }
 function updateHud() {
   if (!play) return;
-  $('hud-lbl').innerHTML = '<b>∞</b>' + placeName(play.count);
+  const z = play.zoom;  // the bonus round still belongs to the place just finished
+  $('hud-lbl').innerHTML = z ? placeName(play.count - 1) + '<span class="film">필름 ' + z.film + '장</span>' : '<b>∞</b>' + placeName(play.count);
   let h = '<span class="cnt">' + play.count + '</span>';
   for (let i = 0; i < LIVES; i++) h += i < play.lives ? '<span class="ok"></span>' : '<span class="bad">×</span>';
   $('film').innerHTML = h;
+  $('treats').innerHTML = Array.from({ length: TREAT.max }, (_, i) => '<i' + (i < play.treats ? ' class="on"' : '') + '></i>').join('');
+  $('treats').setAttribute('aria-label', '간식 ' + play.treats + ' / ' + TREAT.max);
 }
 function goTitle() {
   play = null; newDemo(); setScreen('title');
@@ -367,7 +488,7 @@ function goCats() {
   setScreen('cats');
 }
 function pauseGame() {
-  if (screenName !== 'play') return;
+  if (screenName !== 'play' && screenName !== 'zoom') return;
   play.pauseTs = performance.now();
   $('p-sound').textContent = save.sound ? '소리 켜짐' : '소리 꺼짐';
   setScreen('pause');
@@ -376,6 +497,7 @@ function pauseGame() {
 function resumeGame() {
   if (screenName !== 'pause') return;
   const cut = play.cut, gap = performance.now() - play.pauseTs;
+  if (play.zoom) { play.zoom.start += gap; setScreen('zoom'); return; }
   if (cut.segStart != null) cut.segStart += gap;
   if (cut.decoy && cut.decoy.segStart != null) cut.decoy.segStart += gap;
   setScreen('play');
@@ -390,13 +512,17 @@ screenEl.addEventListener('pointerdown', e => {
   audio();
   if (e.target.closest('button')) return;
   if (screenName === 'play') { e.preventDefault(); shutter(e.timeStamp); }
+  else if (screenName === 'zoom') { e.preventDefault(); zoomShutter(e.timeStamp); }
+  else if (screenName === 'strip' && performance.now() - toastAt > 700) { e.preventDefault(); newCut(); }
   else if (screenName === 'cut' && performance.now() - toastAt > 280) { e.preventDefault(); nextAfterToast(); }
 });
 window.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'Enter') {
     if (screenName === 'play') { e.preventDefault(); audio(); shutter(e.timeStamp); }
+    else if (screenName === 'zoom') { e.preventDefault(); audio(); if (!e.repeat) zoomShutter(e.timeStamp); }
+    else if (screenName === 'strip' && !(e.target.closest && e.target.closest('button')) && performance.now() - toastAt > 700) { e.preventDefault(); newCut(); }
     else if (screenName === 'cut' && performance.now() - toastAt > 280) { e.preventDefault(); nextAfterToast(); }
-  } else if (e.code === 'Escape') { if (screenName === 'play') pauseGame(); else if (screenName === 'pause') resumeGame(); }
+  } else if (e.code === 'Escape') { if (screenName === 'play' || screenName === 'zoom') pauseGame(); else if (screenName === 'pause') resumeGame(); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 $('pausebtn').onclick = () => { sfx.tap(); pauseGame(); };
@@ -437,6 +563,11 @@ if (TEST) {
     get album() { return album; },
     get save() { return save; },
     // Jump ahead in the current run (tests only): the next success counts as cut n + 1.
-    skipTo(n) { if (play) play.count = n; }
+    skipTo(n) { if (play) play.count = n; },
+    // Swap the request on the current cut, or drop it with null.
+    setReq(k) { if (play && play.cut) { play.cut.req = k; showReq(k); } },
+    zoomRule: ZOOM,
+    // Run the bonus round out without waiting for every hop.
+    skipZoom() { if (screenName === 'zoom') play.zoom.start = performance.now() - zoomEnd; }
   };
 }

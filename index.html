@@ -17,10 +17,19 @@
 
       <div id="hud" hidden>
         <div class="lbl" id="hud-lbl"><b>∞</b>거실</div>
-        <div id="film"></div>
+        <div class="mid"><div id="film"></div><div id="treats" role="img"></div></div>
         <button class="btn ghost" id="pausebtn" aria-label="일시정지">II</button>
       </div>
+      <div id="req" hidden></div>
       <div id="hint" hidden></div>
+      <div id="strip" hidden>
+        <div class="tier legend">우다다 네컷</div>
+        <div class="strip-paper"><img id="st-img" alt=""></div>
+        <div class="rv-info" id="st-info"></div>
+        <button class="btn ghost" id="st-keep">앨범에 담기</button>
+        <p class="msg" id="st-msg" role="status"></p>
+        <div class="tnext">탭해서 계속</div>
+      </div>
       <div id="reveal" hidden>
         <div class="rv-bg"></div>
         <div class="rv-photo"><div class="paper"><img id="rv-img" alt=""></div></div>
@@ -69,7 +78,7 @@
 
       <section class="ov dim" id="ov-pause" hidden>
         <h2>일시정지</h2>
-        <p class="note">다시 시작하면 지금 컷은 새로 시작해요.</p>
+        <p class="note">계속하면 멈춘 곳부터 이어져요. 점프 중에 멈추면 그 컷은 놓쳐요.</p>
         <button class="btn" id="p-resume">계속</button>
         <button class="btn ghost" id="p-restart">처음부터 다시</button>
         <button class="btn ghost" id="p-sound">소리 켜짐</button>

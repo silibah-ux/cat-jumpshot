@@ -44,6 +44,27 @@ async function goodShot(page) {
   await tapScreen(page);
   await screenIs(page, 'cut');
 }
+// Press at an exact moment after take-off, from inside the page so test-runner latency can't shift it.
+async function shotAt(page, ms) {
+  await page.evaluate(ms => new Promise(res => {
+    const tick = () => {
+      const j = window.__cjs.jumpStart;
+      if (window.__cjs.screen === 'play' && j != null && performance.now() - j >= ms) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); res(); }
+      else setTimeout(tick, 2);
+    };
+    tick();
+  }), ms);
+  await screenIs(page, 'cut');
+}
+// The bonus round after every 6th cut: run it out, then leave the photo sheet.
+async function passZoom(page) {
+  await screenIs(page, 'zoom');
+  await page.evaluate(() => window.__cjs.skipZoom());
+  await screenIs(page, 'strip');
+  await page.waitForTimeout(750);
+  await page.keyboard.press('Space');
+  await screenIs(page, 'play');
+}
 // One fail: tap before the cat jumps (every cut idles for a while first).
 async function earlyShot(page) {
   await page.waitForTimeout(200);
@@ -173,6 +194,7 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   await page.evaluate(() => window.__cjs.skipTo(5));
   await goodShot(page);
   await nextCut(page);
+  await passZoom(page);
   await expect(page.locator('#hud-lbl')).toContainText('부엌');
   await expect(page.locator('#hint')).toContainText('부엌 도착');
   await expect(page.locator('#hint')).toContainText('턱시가 합류했어요');
@@ -182,6 +204,7 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   await page.evaluate(() => window.__cjs.skipTo(23));
   await goodShot(page);
   await nextCut(page);
+  await passZoom(page);
   await expect(page.locator('#hud-lbl')).toContainText('동네 거실');
   await expect(page.locator('#hint')).toContainText('건너편 고양이는 뛰지 않아요');
   expect(await page.evaluate(() => !!window.__cjs.play.cut.decoy)).toBe(true);
@@ -192,11 +215,13 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   await page.evaluate(() => window.__cjs.skipTo(35));
   await goodShot(page);
   await nextCut(page);
+  await passZoom(page);
   await expect(page.locator('#hint')).toContainText('동네 베란다 도착');
   await expect(page.locator('#hint small')).toHaveText('웅크린 채로 훨씬 오래 버티기도 해요');
   await page.evaluate(() => window.__cjs.skipTo(77));
   await goodShot(page);
   await nextCut(page);
+  await passZoom(page);
   await expect(page.locator('#hint')).toContainText('동네 부엌 도착');
   await expect(page.locator('#hint small')).not.toBeEmpty();
 
@@ -206,6 +231,107 @@ test('성공 6컷이면 부엌으로 바뀌고 턱시가 합류, 24컷부터 건
   await page.click('#b-cats');
   await expect(page.locator('#cat-list .catc:disabled')).toHaveCount(0);
 
+  expect(errors).toEqual([]);
+});
+
+test('의뢰 컷: 맞는 사진이면 간식 2개, 다른 성공 사진이면 목숨은 그대로', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await expect(page.locator('#req')).toBeHidden();
+  // The third cut of a run is the first request, and it always asks for the late photo.
+  await page.evaluate(() => window.__cjs.skipTo(1));
+  await goodShot(page);
+  await nextCut(page);
+  await expect(page.locator('#req')).toContainText('엉덩이!');
+  await page.waitForTimeout(400);
+  await snap(page, '13-request');
+  await page.evaluate(() => { window.__cjs.play.treats = 0; });
+  await shotAt(page, 262);
+  await expect(page.locator('#rv-info .tier')).toHaveText('흑역사 컷');
+  await expect(page.locator('#rv-info .treat')).toContainText('의뢰 성공! 간식 +2');
+  await expect(page.locator('#treats i.on')).toHaveCount(2);
+  await page.waitForTimeout(700);
+  await snap(page, '14-request-done');
+  await nextCut(page);
+
+  await page.evaluate(() => window.__cjs.setReq('face'));
+  await expect(page.locator('#req')).toContainText('얼굴!');
+  await shotAt(page, 262);
+  await expect(page.locator('#rv-info .treat')).toHaveText('의뢰는 얼굴 사진이었어요');
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.count, window.__cjs.play.treats])).toEqual([3, 4, 2]);
+  expect(errors).toEqual([]);
+});
+
+test('간식 게이지: 8개가 차면 실패 1개를 지우고, 실패가 없으면 다음 실패에 쓴다', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await earlyShot(page);
+  await nextCut(page);
+  await page.evaluate(() => { window.__cjs.play.treats = 7; });
+  await shotAt(page, 125);
+  await expect(page.locator('#rv-info .tier')).toHaveText('전설 컷!');
+  await expect(page.locator('#rv-info .treat')).toHaveText('간식이 다 차서 실패 1개를 지웠어요');
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.treats])).toEqual([3, 0]);
+  await nextCut(page);
+  await page.evaluate(() => { window.__cjs.play.treats = 8; });
+  await earlyShot(page);
+  await expect(page.locator('#rv-info .treat')).toHaveText('모아 둔 간식으로 실패를 지웠어요');
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.treats])).toEqual([3, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('우다다 타임: 박자에 맞춰 찍으면 네컷 사진이 나오고 앨범에 담긴다', async ({ page }) => {
+  const errors = await open(page);
+  await page.click('#b-start');
+  await page.evaluate(() => window.__cjs.skipTo(5));
+  await goodShot(page);
+  await page.evaluate(() => { window.__cjs.play.treats = 0; });
+  await nextCut(page);
+  await screenIs(page, 'zoom');
+  await expect(page.locator('#hint')).toContainText('우다다 타임!');
+  await expect(page.locator('#hud-lbl')).toContainText('거실');
+
+  // Pausing holds the round where it is.
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'pause');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await screenIs(page, 'zoom');
+
+  // One press between hops (blank film), then one near the middle of each hop.
+  await page.evaluate(() => new Promise(res => {
+    const z = window.__cjs.play.zoom, r = window.__cjs.zoomRule;
+    const at = [r.lead - 200]; for (let i = 0; i < 7; i++) at.push(r.lead + i * r.beat + (i % 2 ? 252 : 155));
+    const tick = () => {
+      if (!at.length) return res();
+      if (performance.now() - z.start >= at[0]) { at.shift(); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); }
+      setTimeout(tick, 2);
+    };
+    tick();
+  }));
+  await snap(page, '15-zoomies');
+  const kinds = await page.evaluate(() => window.__cjs.play.zoom.shots.map(s => s.kind));
+  expect(kinds[0]).toBe('empty');
+  expect(kinds.slice(1).filter(k => k === 'great' || k === 'ok').length).toBeGreaterThanOrEqual(6);
+  await screenIs(page, 'strip');
+  await expect(page.locator('#st-info .treat')).toContainText('간식 +2');
+  await expect(page.locator('#st-keep')).toBeEnabled();
+  await page.waitForTimeout(200);
+  await snap(page, '16-zoomies-sheet');
+  await page.click('#st-keep');
+  await expect(page.locator('#st-msg')).toContainText('앨범에 담았어요');
+  // The round costs no lives and is not part of the record.
+  expect(await page.evaluate(() => [window.__cjs.play.lives, window.__cjs.play.count, window.__cjs.play.results.length])).toEqual([3, 6, 1]);
+
+  await page.waitForTimeout(750);
+  await tapScreen(page);
+  await screenIs(page, 'play');
+  await expect(page.locator('#hud-lbl')).toContainText('부엌');
+  await page.click('#pausebtn');
+  await page.click('#p-quit');
+  await page.click('#b-album');
+  await expect(page.locator('#album-list .shot span')).toHaveText('우다다 네컷');
+  await snap(page, '17-album-sheet');
   expect(errors).toEqual([]);
 });
 

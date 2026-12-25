@@ -21,7 +21,7 @@ cat-jumpshot/
 │  ├─ audio.js       (33줄)   Web Audio 합성 효과음
 │  ├─ main.js       (443줄)   상태·루프·플레이 흐름·화면·입력·테스트 훅
 │  └─ styles.css    (168줄)   전체 스타일 (--u = 화면 너비 1%)
-├─ tests/flow.spec.mjs        Playwright 전체 플로우 6개 시나리오 × 2 화면
+├─ tests/flow.spec.mjs        Playwright 전체 플로우 12개 시나리오 × 2 화면
 ├─ tools/serve.mjs            의존성 없는 정적 서버 (:5173)
 ├─ tools/build-single.mjs     모듈을 한 파일로 → dist/cat-jumpshot.html, dist/preview.html
 ├─ reference/cat-jumpshot-artifact.html   모듈화 전 원본 (수정 금지, 비교용)
@@ -77,6 +77,13 @@ cut.shot 설정 → 다음 프레임에 capture() → onCaptured
 - 성공 판정 `isOk`: legend, good, butt (predict는 100ms 미만 찍어두기로 보고 실패)
 - 사진 속 자세는 `shotPose(sh)`가 `sh.ms`로 다시 계산합니다(라이브 화면과 별개).
 
+### 3.2-1 의뢰·간식·우다다
+
+- 의뢰: `newCut`이 `isReqCut(play.count)`이면 `play.cut.req`(`'face'`/`'butt'`)를 정하고 첫 대기에 `REQ.lead`를 더함. `showReq`가 `#req` 표지를 띄움. 판정은 `settleTreats`
+- 간식: `play.treats`. `gainTreats`가 더하고, `spendTreats`가 가득 찼을 때 실패 1개를 지움. 결과 문구는 폴라로이드 아래 `.treat`에 나옴
+- 우다다: `onSuccess`가 `ZONE`번째 성공에 `play.zoomNext`를 켬 → `nextAfterToast` → `startZoom`(`'zoom'` 화면) → `zoomEnd` ms 뒤 `endZoom`(`'strip'` 화면) → 탭하면 `newCut`. 고양이 위치는 `zoomPose(z, e)`, 탭은 `zoomShutter`. 탭한 시각으로 장면을 다시 그려 캡처하므로 사진과 판정이 같음
+- 테스트 훅: `setReq(kind)`, `skipZoom()`, `zoomRule`
+
 ### 3.3 화면 상태 (`screenName`)
 | 값 | 보이는 요소 | 들어오는 함수 |
 | --- | --- | --- |
@@ -86,6 +93,8 @@ cut.shot 설정 → 다음 프레임에 capture() → onCaptured
 | `album` | `#ov-album` (+`#viewer`) | `goAlbum()` |
 | `play` | `#hud`, `#hint` | `newCut()` |
 | `cut` | `#hud`, `#reveal` | `onCaptured()` |
+| `zoom` | `#hud` (필름 수) | `startZoom()` |
+| `strip` | `#hud`, `#strip` | `endZoom()` |
 | `pause` | `#hud`, `#ov-pause` | `pauseGame()` (Esc, 탭 숨김, II 버튼) |
 | `result` | `#ov-result` (innerHTML로 매번 생성) | `finishStage()` / `finishEndless()` |
 
@@ -156,7 +165,7 @@ cfg = { ch, lap, look, f: [페이크 최소, 최대], real: 0~1 (페이크가 ri
 
 ```bash
 npm run dev          # http://localhost:5173  (?test=1 붙이면 window.__cjs 훅 활성)
-npm test             # 6 시나리오 × phone/desktop, 스크린샷: test-results/screens/
+npm test             # 12 시나리오 × phone/desktop, 스크린샷: test-results/screens/
 npm run test:single  # dist 단일 파일로 같은 테스트
 npm run build        # dist/cat-jumpshot.html → claude.ai 아티팩트 업데이트용
 ```
