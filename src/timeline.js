@@ -1,5 +1,5 @@
 import { rand, ri, pick } from './util.js';
-import { START_X, GL, LAND_X, GR, JD, ARC, CROUCH_MIN } from './config.js';
+import { START_X, GL, LAND_X, GR, JD, ARC, CROUCH_MIN, ZOOM } from './config.js';
 
 // Cut timeline: idle / fakes / crouch / jump / land, and the cat pose at any moment.
 export function makeTimeline(cfg) {
@@ -62,8 +62,32 @@ export function livePose(cut, t) {
   }
 }
 export function arcAt(p) { return [START_X + (LAND_X - START_X) * p, GL + (GR - GL) * p - ARC * 4 * p * (1 - p)]; }
+// Zoomies: even hops go left to right, odd hops come back along the same arc.
+export function makeZoom() {
+  const poses = ['superhero', 'starfish', 'elegant'], v = [];
+  while (v.length < ZOOM.jumps) v.push(pick(poses.filter(p => p !== v[v.length - 1])));
+  const eyes = v.map(() => pick(['wide', 'oh', 'smug', 'mock']));
+  return { start: null, beat: -1, variants: v, eyes, film: ZOOM.film, shots: [] };
+}
+export const zoomEnd = ZOOM.lead + ZOOM.jumps * ZOOM.beat + ZOOM.tail;
+// Index of the hop under way e ms into the round, or -1 while the cat is on a ledge.
+export function zoomHop(e) {
+  const k = Math.floor((e - ZOOM.lead) / ZOOM.beat);
+  return k >= 0 && k < ZOOM.jumps && e - ZOOM.lead - k * ZOOM.beat < JD ? k : -1;
+}
+export function zoomPose(z, e) {
+  const hop = zoomHop(e), since = e - ZOOM.lead;
+  if (hop >= 0) {
+    const p = (since - hop * ZOOM.beat) / JD, back = hop % 2 === 1, [x, y] = arcAt(back ? 1 - p : p);
+    return [{ mode: 'jump', p, variant: z.variants[hop], eyes: z.eyes[hop], flip: back }, x, y];
+  }
+  const done = since < 0 ? 0 : Math.min(ZOOM.jumps, Math.floor(since / ZOOM.beat) + 1), right = done % 2 === 1;
+  const pose = { mode: 'stand', crouch: .7, wig: Math.sin(e / 55) * 1.5, eyes: 'wide', tail: .4 * Math.sin(e / 90), flip: right };
+  return right ? [pose, LAND_X, GR] : [pose, START_X, GL];
+}
 export function shotPose(sh) {
-  if (sh.kind === 'early') return [{ mode: 'stand', crouch: .2, lean: 16, eyes: 'mock', tail: .4 }, START_X, GL];
+  // Still on the ledge, clear of the frame: the photo is only air.
+  if (sh.kind === 'early') return [{ mode: 'stand', crouch: .2, eyes: 'mock', tail: .4 }, START_X, GL];
   if (sh.kind === 'miss') return [{ mode: 'stand', eyes: 'smug', tail: .3 }, LAND_X, GR];
   const p = sh.ms / JD; const [x, y] = arcAt(p);
   return [{ mode: 'jump', p, variant: sh.variant, eyes: sh.eyes }, x, y];

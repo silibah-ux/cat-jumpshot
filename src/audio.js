@@ -29,5 +29,8 @@ export const sfx = {
   legend() { [880, 1175, 1568, 2093].forEach((f, i) => tone(f, .16, 'triangle', .07, .06 + i * .07)); },
   good() { [784, 1047].forEach((f, i) => tone(f, .14, 'triangle', .06, .05 + i * .08)); },
   fail() { tone(260, .22, 'square', .05, .04, 130); },
+  treat() { [1047, 1319].forEach((f, i) => tone(f, .09, 'triangle', .05, .3 + i * .07)); },
+  heal() { [659, 784, 1047, 1319].forEach((f, i) => tone(f, .16, 'triangle', .07, .3 + i * .08)); },
+  beat(up) { tone(up ? 660 : 440, .06, 'square', .04); },
   tap() { tone(1200, .03, 'square', .03); }
 };

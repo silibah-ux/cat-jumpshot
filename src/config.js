@@ -31,6 +31,16 @@ export const CROUCH_MIN = 260;                 // crouch never shorter than this
 export const WIDE_WAIT = [300, 2500];          // 'wide': idle range, so the rhythm can't be learned
 export const DECOY_X = 152;                    // 'decoy': a second cat on the landing ledge (top y = GR), facing the jumper
 export const DECOY_FLEE = .16;                 // when the real cat jumps, the decoy hops off to the right at this speed (px/ms) to clear the landing spot
+// Photo requests: the last cut of every REQ.every asks for one kind of photo. 'face' wants a legend cut, 'butt' wants
+// a late one. Missing the request only loses the treats, never a life. lead = extra idle time to read the request.
+export const REQ = { every: 3, lead: 900, want: { face: 'legend', butt: 'butt' } };
+export const isReqCut = n => n % REQ.every === REQ.every - 1;
+// Treat gauge: a full gauge wipes one failure. On a request cut only the request pays.
+export const TREAT = { max: 8, legend: 1, req: 2, zoom: 2 };
+// Zoomies (우다다): bonus round after every ZONE cuts, before leaving the place. The cat hops back and forth on a steady
+// beat (ms). Every tap uses one film, no lives are lost and nothing counts toward the record.
+// Photos are judged by how far the cat is from cx (px): within 'great' or 'ok' is a keeper; 'need' keepers earn the treats.
+export const ZOOM = { jumps: 8, film: 8, beat: 900, lead: 1800, tail: 500, cx: 88, great: 14, ok: 30, need: 4 };
 function crouchRange(n, on) {
   const k = Math.min(1, n / CROUCH.span);
   let lo = CROUCH.lo0 + (CROUCH.lo1 - CROUCH.lo0) * k, hi = CROUCH.hi0 + (CROUCH.hi1 - CROUCH.hi0) * k;
