@@ -73,16 +73,15 @@ export function buildCat(pose, pal, t) {
     return out;
   }
   // stand / sit
-  const c = pose.crouch || 0, w = Math.round(pose.wig || 0), r = pose.rise || 0, lean = pose.lean || 0;
+  const c = pose.crouch || 0, w = Math.round(pose.wig || 0), r = pose.rise || 0;
   const L = Math.round(5 - 3 * c), lift = Math.round(2 * r), bb = -L, bt = bb - 9;
   tail(-10 + w, bt + 3, 1.1 + (pose.tail || 0), 0.13, pal.fluffy ? 7 : 8);
   out.push([-10 + w, bt + 1, 8, 8, 'body'], [-6, bt - Math.round(lift / 2), 14, 9, 'body']);
   out.push([-9 + w, bb, 2, L, 'body'], [-6 + w, bb, 2, L, 'body'], [3, bb - lift, 2, L + lift, 'body'], [6, bb - lift, 2, L + lift, 'body']);
-  if (lean > 0) out.push([8, bt - 1 - lift, lean + 1, 5, 'body']);
   if (pal.paw !== pal.body) out.push([-9 + w, -1, 2, 1, 'paw', 0], [-6 + w, -1, 2, 1, 'paw', 0], [3, -1, 2, 1, 'paw', 0], [6, -1, 2, 1, 'paw', 0]);
   if (pal.belly !== pal.body) out.push([-4, bb - 3, 10, 3, 'belly', 0]);
   if (pal.stripe) out.push([-7 + w, bt + 1, 1, 4, 'stripe', 0], [-3, bt, 1, 4, 'stripe', 0], [1, bt, 1, 4, 'stripe', 0]);
-  add(headParts(eyes, pal), 5 + lean, bt - 5 - lift, !!pose.look, 11);
+  add(headParts(eyes, pal), 5, bt - 5 - lift, !!pose.look, 11);
   return out;
 }
 

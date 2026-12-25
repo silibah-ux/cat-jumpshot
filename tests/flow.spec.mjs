@@ -133,10 +133,23 @@ test('한 판을 하고 결과에서 베스트컷을 앨범에 담는다', async
   expect(errors).toEqual([]);
 });
 
+// Darkest pixel (0-255) of the photo on screen: the cat's outline is far darker than the living room wall.
+const darkest = page => page.locator('#rv-img').evaluate(async img => {
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let m = 255;
+  for (let i = 0; i < d.length; i += 4) m = Math.min(m, (d[i] + d[i + 1] + d[i + 2]) / 3);
+  return m;
+});
+
 test('점프 전에 누르면 허공 컷, 끝까지 안 누르면 놓침', async ({ page }) => {
   const errors = await open(page);
   await page.click('#b-start');
   await earlyShot(page);
+  expect(await darkest(page), '허공 컷 사진에는 고양이가 없어야 함').toBeGreaterThan(90);
+  await snap(page, '18-early');
   await nextCut(page);
 
   await waitJump(page);

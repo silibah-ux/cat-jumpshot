@@ -86,7 +86,8 @@ export function zoomPose(z, e) {
   return right ? [pose, LAND_X, GR] : [pose, START_X, GL];
 }
 export function shotPose(sh) {
-  if (sh.kind === 'early') return [{ mode: 'stand', crouch: .2, lean: 16, eyes: 'mock', tail: .4 }, START_X, GL];
+  // Still on the ledge, clear of the frame: the photo is only air.
+  if (sh.kind === 'early') return [{ mode: 'stand', crouch: .2, eyes: 'mock', tail: .4 }, START_X, GL];
   if (sh.kind === 'miss') return [{ mode: 'stand', eyes: 'smug', tail: .3 }, LAND_X, GR];
   const p = sh.ms / JD; const [x, y] = arcAt(p);
   return [{ mode: 'jump', p, variant: sh.variant, eyes: sh.eyes }, x, y];
